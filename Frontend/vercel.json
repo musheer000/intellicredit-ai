@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://intellicredit-backend.onrender.com/api/:path*"
+      "destination": "https://intellicredit-backend-3rc8.onrender.com/api/:path*"
     },
     {
       "source": "/graphql",
