@@ -1,0 +1,111 @@
+package com.intellicredit.controller;
+
+import com.intellicredit.client.ResilientRiskGateway;
+import com.intellicredit.domain.Role;
+import com.intellicredit.domain.User;
+import com.intellicredit.repository.UserRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.lang.management.ManagementFactory;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping({"/api/admin", "/api/v1/admin"})
+public class AdminController {
+
+    public record UserSummary(Long id, String fullName, String email, Role role) {}
+
+    public record CreateStaffRequest(
+            @NotBlank @Size(min = 2, max = 120) String fullName,
+            @NotBlank @Email @Size(max = 180) String email,
+            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotNull Role role
+    ) {}
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final MeterRegistry meterRegistry;
+    private final ResilientRiskGateway resilientRiskGateway;
+
+    public AdminController(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            ResilientRiskGateway resilientRiskGateway) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.meterRegistry = meterRegistryProvider.getIfAvailable();
+        this.resilientRiskGateway = resilientRiskGateway;
+    }
+
+    @GetMapping("/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<UserSummary> listUsers() {
+        return userRepository.findAll().stream()
+                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole()))
+                .toList();
+    }
+
+    @GetMapping("/officers")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public List<UserSummary> listOfficers() {
+        return userRepository.findByRole(Role.LOAN_OFFICER).stream()
+                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole()))
+                .toList();
+    }
+
+    @PostMapping("/users")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN')")
+    public UserSummary createStaffUser(@Valid @RequestBody CreateStaffRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
+        }
+        User saved = userRepository.save(new User(
+                request.fullName().trim(),
+                normalizedEmail,
+                passwordEncoder.encode(request.password()),
+                request.role()
+        ));
+        return new UserSummary(saved.getId(), saved.getFullName(), saved.getEmail(), saved.getRole());
+    }
+
+    @GetMapping("/telemetry")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> getTelemetry() {
+        Runtime rt = Runtime.getRuntime();
+        long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
+        long maxMb = rt.maxMemory() / (1024 * 1024);
+        long uptimeSec = ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
+        String riskSource = String.valueOf(resilientRiskGateway.fetchLoanRiskEvents(1L).getOrDefault("source", "unknown"));
+
+        return Map.of(
+                "javaVersion", System.getProperty("java.version"),
+                "uptimeSeconds", uptimeSec,
+                "jvmUsedMemoryMb", usedMb,
+                "jvmMaxMemoryMb", maxMb,
+                "riskServiceStatus", "risk-service-graphql".equals(riskSource) ? "ONLINE" : "FALLBACK",
+                "loansCreatedMetric", counterValue("intellicredit.loans.created"),
+                "loansApprovedMetric", counterValue("intellicredit.loans.approved"),
+                "fraudAlertsMetric", counterValue("intellicredit.fraud.alerts")
+        );
+    }
+
+    private double counterValue(String name) {
+        if (meterRegistry == null) return 0.0;
+        Counter c = meterRegistry.find(name).counter();
+        return c != null ? c.count() : 0.0;
+    }
+}

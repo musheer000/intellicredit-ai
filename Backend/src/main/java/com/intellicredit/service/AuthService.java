@@ -1,0 +1,177 @@
+package com.intellicredit.service;
+
+import com.intellicredit.domain.Role;
+import com.intellicredit.domain.User;
+import com.intellicredit.dto.AuthDtos.AuthResponse;
+import com.intellicredit.dto.AuthDtos.ChangePasswordRequest;
+import com.intellicredit.dto.AuthDtos.LoginRequest;
+import com.intellicredit.dto.AuthDtos.RegisterRequest;
+import com.intellicredit.repository.UserRepository;
+import com.intellicredit.security.JwtService;
+import io.jsonwebtoken.Claims;
+import java.time.Duration;
+import java.util.Date;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final Duration LOCKOUT_DURATION = Duration.ofMinutes(5);
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final StringRedisTemplate redisTemplate;
+
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.redisTemplate = redisTemplateProvider.getIfAvailable();
+    }
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
+        }
+        // Public registration always creates APPLICANT; staff roles require ADMIN provisioning.
+        User user = new User(
+                request.fullName().trim(),
+                normalizedEmail,
+                passwordEncoder.encode(request.password()),
+                Role.APPLICANT
+        );
+        user = userRepository.save(user);
+        return issueTokens(user);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse login(LoginRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        checkLoginLockout(normalizedEmail);
+
+        User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            recordFailedAttempt(normalizedEmail);
+            throw new IllegalArgumentException("Invalid email or password");
+        }
+
+        clearFailedAttempts(normalizedEmail);
+        return issueTokens(user);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse refresh(String refreshToken) {
+        if (redisTemplate == null || refreshToken == null || refreshToken.isBlank()) {
+            throw new IllegalArgumentException("Invalid or expired refresh token");
+        }
+        String key = "auth:refresh:" + refreshToken.trim();
+        String email = redisTemplate.opsForValue().get(key);
+        if (email == null) {
+            throw new IllegalArgumentException("Invalid or expired refresh token");
+        }
+        // Single-use refresh token rotation
+        redisTemplate.delete(key);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        return issueTokens(user);
+    }
+
+    public void logout(String bearerHeader, String refreshToken) {
+        if (redisTemplate == null) return;
+        if (bearerHeader != null && bearerHeader.startsWith("Bearer ")) {
+            try {
+                Claims claims = jwtService.parseClaims(bearerHeader.substring(7));
+                String jti = claims.getId();
+                Date exp = claims.getExpiration();
+                if (jti != null && exp != null) {
+                    long ttlMs = Math.max(1000L, exp.getTime() - System.currentTimeMillis());
+                    redisTemplate.opsForValue().set("auth:revoked:" + jti, "1", Duration.ofMillis(ttlMs));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            redisTemplate.delete("auth:refresh:" + refreshToken.trim());
+        }
+    }
+
+    @Transactional
+    public void changePassword(String email, ChangePasswordRequest req) {
+        User user = userRepository.findByEmail(email.toLowerCase())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (!passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
+    }
+
+    private AuthResponse issueTokens(User user) {
+        String accessToken = jwtService.generateToken(user);
+        String refreshToken = UUID.randomUUID().toString();
+        if (redisTemplate != null) {
+            try {
+                redisTemplate.opsForValue().set(
+                        "auth:refresh:" + refreshToken,
+                        user.getEmail(),
+                        Duration.ofDays(7)
+                );
+            } catch (Exception ex) {
+                log.debug("Redis refresh token save skipped: {}", ex.getMessage());
+            }
+        }
+        return new AuthResponse(accessToken, refreshToken, user.getId(), user.getFullName(), user.getEmail(), user.getRole());
+    }
+
+    private void checkLoginLockout(String email) {
+        if (redisTemplate == null) return;
+        try {
+            String val = redisTemplate.opsForValue().get("auth:fail:" + email);
+            if (val != null && Integer.parseInt(val) >= MAX_FAILED_ATTEMPTS) {
+                throw new IllegalStateException("Account temporarily locked due to too many failed login attempts. Try again in 5 minutes.");
+            }
+        } catch (IllegalStateException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.debug("Redis lockout check skipped: {}", ex.getMessage());
+        }
+    }
+
+    private void recordFailedAttempt(String email) {
+        if (redisTemplate == null) return;
+        try {
+            String key = "auth:fail:" + email;
+            Long count = redisTemplate.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(key, LOCKOUT_DURATION);
+            }
+        } catch (Exception ex) {
+            log.debug("Redis failed attempt tracking skipped: {}", ex.getMessage());
+        }
+    }
+
+    private void clearFailedAttempts(String email) {
+        if (redisTemplate == null) return;
+        try {
+            redisTemplate.delete("auth:fail:" + email);
+        } catch (Exception ex) {
+            log.debug("Redis clear failed attempts skipped: {}", ex.getMessage());
+        }
+    }
+}

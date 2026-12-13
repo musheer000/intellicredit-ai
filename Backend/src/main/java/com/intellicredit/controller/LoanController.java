@@ -1,0 +1,162 @@
+package com.intellicredit.controller;
+
+import com.intellicredit.client.ResilientRiskGateway;
+import com.intellicredit.domain.LoanStatus;
+import com.intellicredit.dto.LoanDtos.*;
+import com.intellicredit.security.SsrfGuard;
+import com.intellicredit.service.AmortizationEngine;
+import com.intellicredit.service.AutoUnderwritingService;
+import com.intellicredit.service.ExpectedLossEngine;
+import com.intellicredit.service.IdempotencyService;
+import com.intellicredit.service.LoanService;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping({"/api/loans", "/api/v1/loans"})
+public class LoanController {
+
+    private final LoanService loanService;
+    private final IdempotencyService idempotencyService;
+    private final AmortizationEngine amortizationEngine;
+    private final ExpectedLossEngine expectedLossEngine;
+    private final AutoUnderwritingService autoUnderwritingService;
+    private final ResilientRiskGateway resilientRiskGateway;
+    private final SsrfGuard ssrfGuard;
+
+    public LoanController(
+            LoanService loanService,
+            IdempotencyService idempotencyService,
+            AmortizationEngine amortizationEngine,
+            ExpectedLossEngine expectedLossEngine,
+            AutoUnderwritingService autoUnderwritingService,
+            ResilientRiskGateway resilientRiskGateway,
+            SsrfGuard ssrfGuard) {
+        this.loanService = loanService;
+        this.idempotencyService = idempotencyService;
+        this.amortizationEngine = amortizationEngine;
+        this.expectedLossEngine = expectedLossEngine;
+        this.autoUnderwritingService = autoUnderwritingService;
+        this.resilientRiskGateway = resilientRiskGateway;
+        this.ssrfGuard = ssrfGuard;
+    }
+
+    @PostMapping("/simulate")
+    public AmortizationEngine.SimulationResult simulateLoan(@Valid @RequestBody CreateLoanRequest request) {
+        return amortizationEngine.simulate(
+                request.requestedAmount(),
+                request.termMonths(),
+                request.loanPurpose(),
+                request.annualIncome(),
+                request.creditScore()
+        );
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public LoanResponse createLoan(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody CreateLoanRequest request,
+            Authentication auth) {
+        return idempotencyService.getCachedResponse(idempotencyKey, auth.getName())
+                .orElseGet(() -> {
+                    LoanResponse created = loanService.createLoan(request, auth.getName());
+                    idempotencyService.saveResponse(idempotencyKey, auth.getName(), created);
+                    return created;
+                });
+    }
+
+    @GetMapping("/{id}")
+    public LoanResponse getLoan(@PathVariable Long id, Authentication auth) {
+        return loanService.getLoanByIdForActor(id, auth);
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public Page<LoanResponse> listLoans(
+            @RequestParam(required = false) LoanStatus status,
+            @PageableDefault(size = 20, sort = "createdAt") Pageable pageable) {
+        return loanService.listLoans(status, pageable);
+    }
+
+    @GetMapping("/my")
+    public Page<LoanResponse> listMyLoans(
+            Authentication auth,
+            @PageableDefault(size = 20, sort = "createdAt") Pageable pageable) {
+        return loanService.listMyLoans(auth.getName(), pageable);
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public LoanPortfolioSummary getSummary() {
+        return loanService.getPortfolioSummary();
+    }
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public PortfolioAnalytics getAnalytics() {
+        return loanService.getPortfolioAnalytics();
+    }
+
+    @PatchMapping("/{id}/assign")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'ADMIN')")
+    public LoanResponse assignOfficer(
+            @PathVariable Long id,
+            @Valid @RequestBody AssignOfficerRequest request,
+            Authentication auth) {
+        return loanService.assignOfficer(id, request.officerId(), auth.getName());
+    }
+
+    @PatchMapping("/{id}/decision")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public LoanResponse decideLoan(
+            @PathVariable Long id,
+            @Valid @RequestBody DecisionRequest request,
+            Authentication auth) {
+        return loanService.decideLoan(id, request, auth.getName());
+    }
+
+    @PostMapping("/{id}/auto-decision")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public LoanResponse autoDecideLoan(@PathVariable Long id, Authentication auth) {
+        return autoUnderwritingService.evaluateAndDecide(id, auth.getName());
+    }
+
+    @PatchMapping("/{id}/cancel")
+    public LoanResponse cancelLoan(@PathVariable Long id, Authentication auth) {
+        return loanService.cancelLoan(id, auth.getName());
+    }
+
+    @GetMapping("/{id}/audit")
+    public List<AuditLogResponse> getAuditLogs(@PathVariable Long id, Authentication auth) {
+        return loanService.getAuditLogsForActor(id, auth);
+    }
+
+    @GetMapping("/{id}/risk-simulation")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public ExpectedLossEngine.RiskSimulationResult getRiskSimulation(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return expectedLossEngine.simulate(loan);
+    }
+
+    @GetMapping("/{id}/cross-service-events")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public Map<String, Object> getCrossServiceRiskEvents(@PathVariable Long id) {
+        return resilientRiskGateway.fetchLoanRiskEvents(id);
+    }
+
+    @PostMapping("/validate-source-url")
+    public Map<String, Object> validateExternalSourceUrl(@RequestBody Map<String, String> body) {
+        String url = body.get("url");
+        ssrfGuard.validateExternalUrl(url);
+        return Map.of("valid", true, "url", url);
+    }
+}

@@ -1,0 +1,1268 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from './api';
+
+const DEMO_USERS = [
+  { label: 'Applicant', email: 'applicant@intellicredit.ai' },
+  { label: 'Loan Officer', email: 'officer@intellicredit.ai' },
+  { label: 'Underwriter', email: 'underwriter@intellicredit.ai' },
+  { label: 'Admin', email: 'admin@intellicredit.ai' },
+];
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export default function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('intellicredit_theme') || 'dark');
+  const [auth, setAuth] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('intellicredit_auth');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [authMode, setAuthMode] = useState('login');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [loans, setLoans] = useState([]);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [summary, setSummary] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [gqlSnapshot, setGqlSnapshot] = useState(null);
+  const [decisionNoteInput, setDecisionNoteInput] = useState('');
+  const [officers, setOfficers] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [telemetry, setTelemetry] = useState(null);
+  const [staffForm, setStaffForm] = useState({ fullName: '', email: '', password: '', role: 'LOAN_OFFICER' });
+  const [statusFilter, setStatusFilter] = useState('');
+  const [selectedLoan, setSelectedLoan] = useState(null);
+  const [riskSim, setRiskSim] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [simulation, setSimulation] = useState(null);
+  const [gqlSim, setGqlSim] = useState(null);
+  const [liveEvents, setLiveEvents] = useState([]);
+  const [sseConnected, setSseConnected] = useState(false);
+
+  const [form, setForm] = useState({
+    requestedAmount: '35000',
+    termMonths: '36',
+    loanPurpose: 'SME Equipment Expansion',
+    annualIncome: '115000',
+    creditScore: '745',
+    documentText: 'Verified annual gross income $115,000. Existing monthly debt $1,200. Zero late payments in 5 years.',
+  });
+
+  const [policyQuestion, setPolicyQuestion] = useState('What is the minimum credit score and DTI policy?');
+  const [policyAnswer, setPolicyAnswer] = useState(null);
+  const [newPolicy, setNewPolicy] = useState({ title: '', sourceReference: '', content: '' });
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
+
+  const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
+  const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
+  const isAdmin = auth && auth.role === 'ADMIN';
+
+  const authErrors = useMemo(() => {
+    const errs = {};
+    if (authMode === 'register' && fullName.trim().length < 2) {
+      errs.fullName = 'Full name must be at least 2 characters.';
+    }
+    if (!email.trim()) {
+      errs.email = 'Email is required.';
+    } else if (!EMAIL_RE.test(email.trim())) {
+      errs.email = 'Enter a valid email address.';
+    }
+    if (!password) {
+      errs.password = 'Password is required.';
+    } else if (authMode === 'register' && password.length < 8) {
+      errs.password = 'Password must be at least 8 characters.';
+    }
+    return errs;
+  }, [authMode, fullName, email, password]);
+
+  const loanValidation = useMemo(() => {
+    const errs = {};
+    const amount = Number(form.requestedAmount);
+    const term = Number(form.termMonths);
+    const income = Number(form.annualIncome);
+    const score = Number(form.creditScore);
+
+    if (!form.loanPurpose || form.loanPurpose.trim().length < 3 || form.loanPurpose.trim().length > 120) {
+      errs.loanPurpose = 'Purpose must be 3–120 characters.';
+    }
+    if (!Number.isFinite(amount) || amount < 1000 || amount > 5000000) {
+      errs.requestedAmount = 'Amount must be $1,000 – $5,000,000.';
+    }
+    if (!Number.isInteger(term) || term < 6 || term > 360) {
+      errs.termMonths = 'Term must be 6–360 months.';
+    }
+    if (!Number.isFinite(income) || income < 1000 || income > 50000000) {
+      errs.annualIncome = 'Annual income must be at least $1,000.';
+    }
+    if (!Number.isInteger(score) || score < 300 || score > 850) {
+      errs.creditScore = 'Credit score must be 300–850.';
+    }
+
+    let estMonthly = 0;
+    let estDti = 0;
+    if (amount >= 1000 && term >= 6 && income >= 1000 && score >= 300) {
+      const rate = score >= 740 ? 0.065 : score >= 680 ? 0.095 : 0.145;
+      const r = rate / 12;
+      const factor = Math.pow(1 + r, term);
+      estMonthly = (amount * r * factor) / Math.max(1e-9, factor - 1);
+      estDti = (estMonthly / (income / 12)) * 100;
+    }
+
+    return { errs, valid: Object.keys(errs).length === 0, estMonthly, estDti };
+  }, [form]);
+
+  const persistAuth = (session) => {
+    setAuth(session);
+    if (session) {
+      sessionStorage.setItem('intellicredit_auth', JSON.stringify(session));
+    } else {
+      sessionStorage.removeItem('intellicredit_auth');
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      if (auth?.token) {
+        await api.logout(auth.token, auth.refreshToken);
+      }
+    } catch {
+      // Clear local session regardless
+    }
+    persistAuth(null);
+    setSelectedLoan(null);
+    setPwModalOpen(false);
+    setNotice('');
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      await api.changePassword(pwForm.currentPassword, pwForm.newPassword, auth.token);
+      setPwForm({ currentPassword: '', newPassword: '' });
+      setPwModalOpen(false);
+      setNotice('Password updated successfully.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const loadLoans = async (session = auth, filter = statusFilter, targetPage = page) => {
+    if (!session) return;
+    try {
+      const staff = ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(session.role);
+      const data = staff
+        ? await api.listLoans(session.token, filter, targetPage)
+        : await api.listMyLoans(session.token, targetPage);
+      setLoans(data.content || []);
+      setTotalPages(Math.max(1, data.totalPages || 1));
+      if (staff) {
+        const [sum, ana, off] = await Promise.all([
+          api.getSummary(session.token),
+          api.getAnalytics(session.token),
+          api.listOfficers(session.token),
+        ]);
+        setSummary(sum);
+        setAnalytics(ana);
+        setOfficers(off);
+        api.fetchGraphQlRiskSnapshot().then(setGqlSnapshot).catch(() => {});
+      }
+      if (session.role === 'ADMIN') {
+        const [allUsers, tel] = await Promise.all([
+          api.listUsers(session.token),
+          api.getTelemetry(session.token).catch(() => null),
+        ]);
+        setUsers(allUsers);
+        setTelemetry(tel);
+      }
+    } catch (e) {
+      if (e.message.includes('401') && session.refreshToken) {
+        try {
+          const refreshed = await api.refresh(session.refreshToken);
+          persistAuth(refreshed);
+          return;
+        } catch {
+          persistAuth(null);
+        }
+      } else if (e.message.includes('401')) {
+        persistAuth(null);
+      }
+      setError(e.message);
+    }
+  };
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('intellicredit_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+
+  useEffect(() => {
+    if (auth) loadLoans(auth, statusFilter, page);
+  }, [auth, statusFilter, page]);
+
+  useEffect(() => {
+    if (!auth || !['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role)) return;
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const res = await fetch('/api/stream/events', {
+          headers: { Authorization: `Bearer ${auth.token}` },
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) return;
+        setSseConnected(true);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split('\n\n');
+          buffer = chunks.pop() || '';
+          for (const chunk of chunks) {
+            const dataLine = chunk.split('\n').find((l) => l.startsWith('data:'));
+            if (!dataLine) continue;
+            const payload = dataLine.slice(5).trim();
+            if (payload.startsWith('{')) {
+              const evt = JSON.parse(payload);
+              setLiveEvents((prev) => [evt, ...prev].slice(0, 8));
+              loadLoans(auth, statusFilter, page);
+            }
+          }
+        }
+      } catch {
+        setSseConnected(false);
+      }
+    })();
+
+    return () => {
+      setSseConnected(false);
+      controller.abort();
+    };
+  }, [auth]);
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (Object.keys(authErrors).length > 0) return;
+    setBusy(true);
+    try {
+      const res = authMode === 'login'
+        ? await api.login(email.trim(), password)
+        : await api.register({ fullName: fullName.trim(), email: email.trim(), password });
+      persistAuth(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateLoan = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (!loanValidation.valid) return;
+    setBusy(true);
+    try {
+      const idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      const created = await api.createLoan(
+        {
+          requestedAmount: Number(form.requestedAmount),
+          termMonths: Number(form.termMonths),
+          loanPurpose: form.loanPurpose.trim(),
+          annualIncome: Number(form.annualIncome),
+          creditScore: Number(form.creditScore),
+          documentText: form.documentText,
+        },
+        auth.token,
+        idempotencyKey
+      );
+      setNotice(`Credit application #${created.id} submitted — Credit Index ${created.intelliScore}/100 (${created.riskGrade}).`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSimulateLoan = async () => {
+    setError('');
+    if (!loanValidation.valid) return;
+    try {
+      const [sim, mc] = await Promise.all([
+        api.simulateLoan(
+          {
+            requestedAmount: Number(form.requestedAmount),
+            termMonths: Number(form.termMonths),
+            loanPurpose: form.loanPurpose.trim(),
+            annualIncome: Number(form.annualIncome),
+            creditScore: Number(form.creditScore),
+            documentText: form.documentText,
+          },
+          auth.token
+        ),
+        api.simulateGraphQlRisk({
+          requestedAmount: Number(form.requestedAmount),
+          annualIncome: Number(form.annualIncome),
+          creditScore: Number(form.creditScore),
+          termMonths: Number(form.termMonths),
+          fraudRiskScore: 0,
+          purpose: form.loanPurpose.trim(),
+        }).catch(() => null),
+      ]);
+      setSimulation(sim);
+      setGqlSim(mc);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleAnalyze = async (loan) => {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    setSelectedLoan({ ...loan, aiSummary: '' });
+    try {
+      const res = await fetch(`/api/ai/loans/${loan.id}/analyze/stream`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify({ documentText: loan.aiExtractedData || form.documentText }),
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`AI Brief stream failed (${res.status})`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+        for (const evtText of events) {
+          const lines = evtText.split('\n');
+          const eventName = (lines.find((l) => l.startsWith('event:')) || '').slice(6).trim();
+          const data = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('\n');
+          if (eventName === 'token') {
+            setSelectedLoan((prev) => (prev ? { ...prev, aiSummary: (prev.aiSummary || '') + data } : prev));
+          }
+        }
+      }
+      setNotice(`Executive underwriting brief generated for #${loan.id}.`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDecision = async (loanId, status, customNote) => {
+    setError('');
+    setNotice('');
+    try {
+      const note = (customNote ?? decisionNoteInput).trim() || `${status} by ${auth.role}`;
+      const updated = await api.decideLoan(loanId, status, note, auth.token);
+      setSelectedLoan(updated);
+      setDecisionNoteInput('');
+      setNotice(`Application #${loanId} marked as ${status}.`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleAutoDecide = async (loanId) => {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const updated = await api.autoDecideLoan(loanId, auth.token);
+      setSelectedLoan(updated);
+      setNotice(`Auto-Underwrite completed for #${loanId}: ${updated.status}.`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelLoan = async (loanId) => {
+    setError('');
+    setNotice('');
+    try {
+      const updated = await api.cancelLoan(loanId, auth.token);
+      setSelectedLoan(updated);
+      setNotice(`Application #${loanId} withdrawn.`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (!loans.length) return;
+    const headers = ['ID', 'Applicant', 'Purpose', 'Amount', 'TermMonths', 'CreditIndex', 'RiskTier', 'APR', 'DTI', 'FraudVerdict', 'Status'];
+    const rows = loans.map((l) => [
+      l.id,
+      `"${(l.applicantName || '').replace(/"/g, '""')}"`,
+      `"${(l.loanPurpose || '').replace(/"/g, '""')}"`,
+      l.requestedAmount,
+      l.termMonths,
+      l.intelliScore,
+      l.riskGrade,
+      l.recommendedApr,
+      l.estimatedDtiPercent,
+      l.fraudVerdict,
+      l.status,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `intellicredit-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleInspect = async (loan) => {
+    setSelectedLoan(loan);
+    setRiskSim(null);
+    try {
+      const logs = await api.getAuditLogs(loan.id, auth.token);
+      setAuditLogs(logs);
+      if (isStaff) {
+        const sim = await api.getRiskSimulation(loan.id, auth.token);
+        setRiskSim(sim);
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleAskPolicy = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    setPolicyAnswer({ answer: '', sourceReferences: [], provider: 'ollama-rag-stream' });
+    try {
+      const res = await fetch('/api/ai/policies/ask/stream', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify({ question: policyQuestion }),
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`Policy stream failed (${res.status})`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+        for (const evtText of events) {
+          const lines = evtText.split('\n');
+          const eventName = (lines.find((l) => l.startsWith('event:')) || '').slice(6).trim();
+          const dataLines = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5));
+          const data = dataLines.join('\n');
+          if (eventName === 'sources') {
+            try {
+              const parsed = JSON.parse(data.trim());
+              setPolicyAnswer((prev) => ({ ...(prev || {}), sourceReferences: parsed, provider: 'ollama-rag-stream' }));
+            } catch {
+              // ignore parse error
+            }
+          } else if (eventName === 'token') {
+            setPolicyAnswer((prev) => ({
+              ...(prev || { sourceReferences: [], provider: 'ollama-rag-stream' }),
+              answer: ((prev?.answer) || '') + data,
+            }));
+          }
+        }
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAssignOfficer = async (loanId, officerId) => {
+    setError('');
+    setNotice('');
+    try {
+      await api.assignOfficer(loanId, officerId, auth.token);
+      setNotice(`Officer assigned to Loan #${loanId}.`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleAddPolicy = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      const saved = await api.addPolicy(newPolicy, auth.token);
+      setNewPolicy({ title: '', sourceReference: '', content: '' });
+      setNotice(`Policy [${saved.sourceReference}] added to the Policy Vault.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDocumentUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '').slice(0, 5000);
+      setForm((prev) => ({ ...prev, documentText: text }));
+      setNotice(`Loaded "${file.name}" into supporting document text.`);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleCreateStaff = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      const created = await api.createStaffUser(staffForm, auth.token);
+      setStaffForm({ fullName: '', email: '', password: '', role: 'LOAN_OFFICER' });
+      setNotice(`Provisioned ${created.role} account for ${created.email}.`);
+      await loadLoans();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  if (!auth) {
+    return (
+      <>
+        <header className="topbar">
+          <div className="brand">
+            <div className="brand-mark">IC</div>
+            <div>
+              <h1>IntelliCredit</h1>
+              <span className="topbar-sub">Private Credit &amp; Underwriting Desk</span>
+            </div>
+          </div>
+          <button type="button" className="ghost small" onClick={toggleTheme}>
+            {theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
+          </button>
+        </header>
+        <main className="auth-shell">
+          <div className="card auth-card">
+            <h2 className="hero-headline no-border">crafted for the<br />creditworthy</h2>
+            <p className="hero-sub">Private credit intelligence &amp; automated underwriting desk.</p>
+            <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
+              <button
+                type="button"
+                className={authMode === 'login' ? '' : 'ghost'}
+                style={{ flex: 1 }}
+                onClick={() => { setAuthMode('login'); setError(''); }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={authMode === 'register' ? '' : 'ghost'}
+                style={{ flex: 1 }}
+                onClick={() => { setAuthMode('register'); setError(''); }}
+              >
+                Create Account
+              </button>
+            </div>
+
+            {error && <div className="alert error" style={{ marginBottom: '0.75rem' }}>{error}</div>}
+
+            <form onSubmit={handleAuthSubmit} noValidate>
+              {authMode === 'register' && (
+                <>
+                  <label>Full Name</label>
+                  <input
+                    className={authErrors.fullName ? 'input-invalid' : ''}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Alex Rivera"
+                  />
+                  {authErrors.fullName && <div className="field-error">{authErrors.fullName}</div>}
+                </>
+              )}
+
+              <label>Work or Personal Email</label>
+              <input
+                type="email"
+                className={email && authErrors.email ? 'input-invalid' : ''}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@company.com"
+              />
+              {email && authErrors.email && <div className="field-error">{authErrors.email}</div>}
+
+              <label>Password</label>
+              <input
+                type="password"
+                className={password && authErrors.password ? 'input-invalid' : ''}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+              />
+              {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
+
+              <div className="btn-row">
+                <button type="submit" className="gold" style={{ width: '100%' }} disabled={busy || Object.keys(authErrors).length > 0}>
+                  {busy ? 'Authenticating...' : authMode === 'login' ? 'Enter Desk' : 'Open Applicant Profile'}
+                </button>
+              </div>
+            </form>
+
+            {authMode === 'login' && (
+              <>
+                <label style={{ marginTop: '1.15rem' }}>Quick Demo Sign-In (Password123!)</label>
+                <div className="btn-row" style={{ marginTop: '0.4rem' }}>
+                  {DEMO_USERS.map((u) => (
+                    <button
+                      key={u.email}
+                      type="button"
+                      className="ghost small"
+                      onClick={() => { setEmail(u.email); setPassword('Password123!'); }}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark">IC</div>
+          <div>
+            <h1>IntelliCredit</h1>
+            <span className="topbar-sub">Private Credit &amp; Underwriting Desk</span>
+          </div>
+        </div>
+        <div className="user-pill">
+          <button type="button" className="ghost small" onClick={toggleTheme}>
+            {theme === 'dark' ? '☀ Light' : '☾ Dark'}
+          </button>
+          <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>{auth.fullName}</span>
+          <span className="role-chip">{auth.role}</span>
+          <button type="button" className="ghost small" onClick={() => setPwModalOpen((o) => !o)}>
+            Password
+          </button>
+          <button className="secondary small" onClick={handleSignOut}>
+            Sign Out
+          </button>
+        </div>
+      </header>
+
+      <main className="container">
+        {pwModalOpen && (
+          <section className="card">
+            <div className="card-header">
+              <h2>Change Account Password</h2>
+              <button className="ghost small" onClick={() => setPwModalOpen(false)}>Close</button>
+            </div>
+            <form onSubmit={handleChangePassword}>
+              <div className="form-row-2">
+                <input
+                  type="password"
+                  placeholder="Current Password"
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  required
+                />
+                <input
+                  type="password"
+                  placeholder="New Password (min 8 chars)"
+                  minLength={8}
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="btn-row">
+                <button type="submit" className="gold small">Update Password</button>
+              </div>
+            </form>
+          </section>
+        )}
+        {error && (
+          <div className="alert error">
+            <span>{error}</span>
+            <button className="ghost small" onClick={() => setError('')}>Dismiss</button>
+          </div>
+        )}
+        {notice && (
+          <div className="alert success">
+            <span>{notice}</span>
+            <button className="ghost small" onClick={() => setNotice('')}>Dismiss</button>
+          </div>
+        )}
+
+        {isStaff && summary && (
+          <section className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-label">Total Portfolio</div>
+              <div className="kpi-value">{summary.totalApplications}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Sanctioned</div>
+              <div className="kpi-value">{summary.approvedCount}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Under Review</div>
+              <div className="kpi-value">{summary.underReviewCount}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Portfolio Score</div>
+              <div className="kpi-value">{summary.averageIntelliScore}/100</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Sanctioned Volume</div>
+              <div className="kpi-value">${Number(summary.totalApprovedVolume || 0).toLocaleString()}</div>
+            </div>
+          </section>
+        )}
+
+        {isStaff && analytics && (
+          <section className="card">
+            <div className="card-header">
+              <h2>Portfolio Risk &amp; Compliance Mix</h2>
+              <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Live Tier Distribution</span>
+            </div>
+            <div className="form-row-2">
+              <div>
+                <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>By Risk Tier</div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {Object.entries(analytics.byRiskTier || {}).map(([tier, cnt]) => (
+                    <span key={tier} className={`grade-pill ${tier}`}>{tier}: {cnt}</span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>By Risk Shield</div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {Object.entries(analytics.byFraudVerdict || {}).map(([verdict, cnt]) => (
+                    <span key={verdict} className={`fraud-pill ${verdict}`}>{verdict}: {cnt}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {gqlSnapshot && (
+              <div className="preview-bar" style={{ marginTop: '1rem' }}>
+                <strong>Risk Intelligence Microservice (GraphQL CQRS):</strong> Events Ingested:{' '}
+                <strong>{gqlSnapshot.totalEventsProcessed}</strong> • Loans Tracked:{' '}
+                <strong>{gqlSnapshot.uniqueLoansTracked}</strong> • Approved:{' '}
+                <strong>{gqlSnapshot.approvedCount}</strong> • Declined:{' '}
+                <strong>{gqlSnapshot.rejectedCount}</strong> • Fraud Alerts:{' '}
+                <strong>{gqlSnapshot.fraudAlertsDetected}</strong>
+              </div>
+            )}
+          </section>
+        )}
+
+        <div className="grid-2">
+          <section className="card">
+            <h2>Credit Application</h2>
+            <form onSubmit={handleCreateLoan} noValidate>
+              <label>Loan Purpose</label>
+              <input
+                className={loanValidation.errs.loanPurpose ? 'input-invalid' : ''}
+                value={form.loanPurpose}
+                onChange={(e) => setForm({ ...form, loanPurpose: e.target.value })}
+              />
+              {loanValidation.errs.loanPurpose && <div className="field-error">{loanValidation.errs.loanPurpose}</div>}
+
+              <div className="form-row-2">
+                <div>
+                  <label>Amount ($1,000 – $5M)</label>
+                  <input
+                    type="number"
+                    className={loanValidation.errs.requestedAmount ? 'input-invalid' : ''}
+                    value={form.requestedAmount}
+                    onChange={(e) => setForm({ ...form, requestedAmount: e.target.value })}
+                  />
+                  {loanValidation.errs.requestedAmount && <div className="field-error">{loanValidation.errs.requestedAmount}</div>}
+                </div>
+                <div>
+                  <label>Term (6 – 360 Months)</label>
+                  <input
+                    type="number"
+                    className={loanValidation.errs.termMonths ? 'input-invalid' : ''}
+                    value={form.termMonths}
+                    onChange={(e) => setForm({ ...form, termMonths: e.target.value })}
+                  />
+                  {loanValidation.errs.termMonths && <div className="field-error">{loanValidation.errs.termMonths}</div>}
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div>
+                  <label>Annual Income ($)</label>
+                  <input
+                    type="number"
+                    className={loanValidation.errs.annualIncome ? 'input-invalid' : ''}
+                    value={form.annualIncome}
+                    onChange={(e) => setForm({ ...form, annualIncome: e.target.value })}
+                  />
+                  {loanValidation.errs.annualIncome && <div className="field-error">{loanValidation.errs.annualIncome}</div>}
+                </div>
+                <div>
+                  <label>Credit Score (300 – 850)</label>
+                  <input
+                    type="number"
+                    className={loanValidation.errs.creditScore ? 'input-invalid' : ''}
+                    value={form.creditScore}
+                    onChange={(e) => setForm({ ...form, creditScore: e.target.value })}
+                  />
+                  {loanValidation.errs.creditScore && <div className="field-error">{loanValidation.errs.creditScore}</div>}
+                </div>
+              </div>
+
+              {loanValidation.valid && (
+                <div className="preview-bar">
+                  Instant Eligibility Preview: Est. EMI <strong>${loanValidation.estMonthly.toFixed(2)}/mo</strong> • Debt-to-Income{' '}
+                  <strong>{loanValidation.estDti.toFixed(1)}%</strong>
+                </div>
+              )}
+
+              <label>Supporting Financial Statements (upload .txt/.csv/.md or paste)</label>
+              <input type="file" accept=".txt,.csv,.md,.json" onChange={handleDocumentUpload} style={{ marginBottom: '0.5rem' }} />
+              <textarea rows="3" value={form.documentText} onChange={(e) => setForm({ ...form, documentText: e.target.value })} />
+              <div className="btn-row">
+                <button type="submit" className="gold" disabled={busy || !loanValidation.valid}>
+                  {busy ? 'Submitting...' : 'Submit Application'}
+                </button>
+                <button type="button" className="secondary" disabled={busy || !loanValidation.valid} onClick={handleSimulateLoan}>
+                  Simulate Schedule &amp; Stress Test
+                </button>
+              </div>
+            </form>
+            {simulation && (
+              <div className="ai-box" style={{ marginTop: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>Risk-Based Pricing &amp; +200bps Stress Test</strong>
+                  <span className={`fraud-pill ${simulation.passesStressTest ? 'CLEAR' : 'HIGH_FRAUD_RISK'}`}>
+                    {simulation.passesStressTest ? 'PASSES STRESS TEST' : 'STRESS DTI > 43%'}
+                  </span>
+                </div>
+                <div style={{ marginTop: '0.5rem', fontSize: '0.84rem' }}>
+                  EMI: <strong>${simulation.monthlyEmi}/mo</strong> • Offered APR: <strong>{simulation.offeredApr}%</strong> • Total Interest:{' '}
+                  <strong>${Number(simulation.totalInterest).toLocaleString()}</strong> • Stressed DTI: <strong>{simulation.stressedDtiPercent}%</strong>
+                </div>
+                <div style={{ marginTop: '0.4rem', fontSize: '0.82rem', color: 'var(--gold)' }}>
+                  {simulation.counterOfferGuidance}
+                </div>
+                {gqlSim && (
+                  <div style={{ marginTop: '0.55rem', paddingTop: '0.55rem', borderTop: '1px solid var(--border)', fontSize: '0.81rem' }}>
+                    <strong>GraphQL Risk Microservice (5,000-Trial Monte Carlo):</strong> PD <strong>{gqlSim.probabilityOfDefaultPct}%</strong> • ECL{' '}
+                    <strong>${Number(gqlSim.expectedCreditLoss).toLocaleString()}</strong> • 99% VaR{' '}
+                    <strong>${Number(gqlSim.creditVar99).toLocaleString()}</strong> • RAROC <strong>{gqlSim.rarocPercent}%</strong> ({gqlSim.capitalVerdict})
+                  </div>
+                )}
+                <div style={{ display: 'grid', gap: '0.4rem', marginTop: '0.75rem' }}>
+                  {simulation.schedule.map((yr) => {
+                    const tot = Math.max(1, Number(yr.principalPaid) + Number(yr.interestPaid));
+                    const pPct = Math.round((Number(yr.principalPaid) / tot) * 100);
+                    return (
+                      <div key={yr.year} style={{ fontSize: '0.78rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span>Year {yr.year}</span>
+                          <span>Principal ${Number(yr.principalPaid).toLocaleString()} • Interest ${Number(yr.interestPaid).toLocaleString()} • Bal ${Number(yr.endingBalance).toLocaleString()}</span>
+                        </div>
+                        <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(239, 68, 68, 0.35)', overflow: 'hidden', marginTop: '3px' }}>
+                          <div style={{ width: `${pPct}%`, height: '100%', background: 'var(--emerald)' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2>Credit Policy Copilot</h2>
+              <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Compliance &amp; Underwriting Guidance</span>
+            </div>
+            <form onSubmit={handleAskPolicy}>
+              <label>Ask internal credit, DTI, or KYC policy guidelines</label>
+              <textarea rows="3" value={policyQuestion} onChange={(e) => setPolicyQuestion(e.target.value)} required />
+              <div className="btn-row">
+                <button type="submit" disabled={busy}>{busy ? 'Generating...' : 'Ask Copilot'}</button>
+              </div>
+            </form>
+            {policyAnswer && (
+              <div className="ai-box">
+                <strong>Policy Guidance:</strong>
+                <p style={{ margin: '0.4rem 0' }}>{policyAnswer.answer}</p>
+                <strong>Citations:</strong> {policyAnswer.sourceReferences.join(' • ')}
+              </div>
+            )}
+            {canManagePolicies && (
+              <form onSubmit={handleAddPolicy} style={{ marginTop: '1rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
+                <label>Publish Internal Credit Policy</label>
+                <div className="form-row-2">
+                  <input placeholder="Policy Title" value={newPolicy.title} onChange={(e) => setNewPolicy({ ...newPolicy, title: e.target.value })} required />
+                  <input placeholder="Reference ID (e.g. POL-SME-401)" value={newPolicy.sourceReference} onChange={(e) => setNewPolicy({ ...newPolicy, sourceReference: e.target.value })} required />
+                </div>
+                <textarea rows="2" style={{ marginTop: '0.5rem' }} placeholder="Policy rules..." value={newPolicy.content} onChange={(e) => setNewPolicy({ ...newPolicy, content: e.target.value })} required />
+                <div className="btn-row">
+                  <button type="submit" className="secondary small">Add to Policy Vault</button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+
+        <section className="card">
+          <div className="card-header">
+            <h2>{isStaff ? 'Underwriting Desk' : 'My Credit Applications'}</h2>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="ghost small" onClick={handleExportCsv} disabled={loans.length === 0}>
+                Export CSV
+              </button>
+              {isStaff && (
+                <select
+                  style={{ width: '190px' }}
+                  value={statusFilter}
+                  onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
+                >
+                  <option value="">All Statuses</option>
+                  <option value="SUBMITTED">SUBMITTED</option>
+                  <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="REJECTED">REJECTED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                </select>
+              )}
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ref</th>
+                  <th>Applicant</th>
+                  <th>Facility Purpose</th>
+                  <th>Requested</th>
+                  <th>Credit Index</th>
+                  <th>Risk Shield</th>
+                  <th>Tier &amp; APR</th>
+                  <th>DTI</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loans.map((loan) => (
+                  <tr key={loan.id}>
+                    <td><strong>#{loan.id}</strong></td>
+                    <td>{loan.applicantName}</td>
+                    <td>{loan.loanPurpose}</td>
+                    <td>${Number(loan.requestedAmount).toLocaleString()}</td>
+                    <td><strong>{loan.intelliScore}/100</strong></td>
+                    <td>
+                      <span className={`fraud-pill ${loan.fraudVerdict || 'CLEAR'}`}>
+                        {loan.fraudVerdict || 'CLEAR'} ({loan.fraudRiskScore ?? 0})
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`grade-pill ${loan.riskGrade}`}>{loan.riskGrade}</span>{' '}
+                      <span style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>{loan.recommendedApr}%</span>
+                    </td>
+                    <td>{loan.estimatedDtiPercent}%</td>
+                    <td><span className={`badge ${loan.status}`}>{loan.status}</span></td>
+                    <td>
+                      <div className="btn-row" style={{ marginTop: 0 }}>
+                        <button className="ghost small" onClick={() => handleInspect(loan)}>Dossier</button>
+                        {!isStaff && (loan.status === 'SUBMITTED' || loan.status === 'UNDER_REVIEW') && (
+                          <button className="danger small" onClick={() => handleCancelLoan(loan.id)}>Withdraw</button>
+                        )}
+                        {isStaff && (
+                          <>
+                            {officers.length > 0 && !loan.assignedOfficerId && (
+                              <button className="secondary small" onClick={() => handleAssignOfficer(loan.id, officers[0].id)}>
+                                Assign
+                              </button>
+                            )}
+                            <button className="small" disabled={busy} onClick={() => handleAnalyze(loan)}>AI Brief</button>
+                            {(loan.status === 'SUBMITTED' || loan.status === 'UNDER_REVIEW') && (
+                              <button className="gold small" disabled={busy} onClick={() => handleAutoDecide(loan.id)}>Auto-Decide</button>
+                            )}
+                            <button className="success small" onClick={() => handleDecision(loan.id, 'APPROVED')}>Approve</button>
+                            <button className="danger small" onClick={() => handleDecision(loan.id, 'REJECTED')}>Decline</button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {loans.length === 0 && (
+                  <tr><td colSpan="10" style={{ textAlign: 'center', color: 'var(--muted)', padding: '1.5rem' }}>No loan applications yet. Submit one above!</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="btn-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+              Page {page + 1} of {totalPages}
+            </span>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button className="ghost small" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                Previous
+              </button>
+              <button className="ghost small" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                Next
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {selectedLoan && (
+          <section className="card">
+            <div className="card-header">
+              <h2>Underwriting Dossier — #{selectedLoan.id}</h2>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button className="secondary small" onClick={() => window.print()}>Print Dossier</button>
+                <button className="ghost small" onClick={() => setSelectedLoan(null)}>Close</button>
+              </div>
+            </div>
+            <div className="kpi-grid" style={{ marginBottom: '0.75rem' }}>
+              <div className="kpi-card">
+                <div className="kpi-label">Credit Index</div>
+                <div className="kpi-value">{selectedLoan.intelliScore}/100</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Risk Tier</div>
+                <div className="kpi-value">{selectedLoan.riskGrade}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Est. DTI</div>
+                <div className="kpi-value">{selectedLoan.estimatedDtiPercent}%</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Offered APR</div>
+                <div className="kpi-value">{selectedLoan.recommendedApr}%</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">System Verdict</div>
+                <div className="kpi-value" style={{ fontSize: '0.95rem' }}>{selectedLoan.recommendation || 'PENDING'}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Risk Shield</div>
+                <div className="kpi-value" style={{ fontSize: '0.95rem' }}>{selectedLoan.fraudVerdict || 'CLEAR'} ({selectedLoan.fraudRiskScore ?? 0}/100)</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Relationship Officer</div>
+                <div className="kpi-value" style={{ fontSize: '0.95rem' }}>{selectedLoan.assignedOfficerName || 'Unassigned'}</div>
+              </div>
+            </div>
+            {selectedLoan.fraudFlags && selectedLoan.fraudFlags !== 'NONE' && (
+              <div className="alert error" style={{ marginBottom: '0.75rem' }}>
+                <span><strong>Risk Shield Signals:</strong> {selectedLoan.fraudFlags}</span>
+              </div>
+            )}
+            {selectedLoan.decisionNotes && (
+              <div className="preview-bar" style={{ marginBottom: '0.75rem' }}>
+                <strong>Underwriter Decision Note:</strong> {selectedLoan.decisionNotes}
+              </div>
+            )}
+            {isStaff && (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.9rem', alignItems: 'center' }}>
+                <input
+                  style={{ flex: 1, minWidth: '220px' }}
+                  placeholder="Enter underwriting rationale (e.g. Approved per POL-CR-101 & POL-DTI-204)..."
+                  value={decisionNoteInput}
+                  onChange={(e) => setDecisionNoteInput(e.target.value)}
+                />
+                <button className="success small" onClick={() => handleDecision(selectedLoan.id, 'APPROVED', decisionNoteInput)}>Approve</button>
+                <button className="secondary small" onClick={() => handleDecision(selectedLoan.id, 'DOCUMENT_VERIFICATION', decisionNoteInput)}>Request Docs</button>
+                <button className="danger small" onClick={() => handleDecision(selectedLoan.id, 'REJECTED', decisionNoteInput)}>Decline</button>
+              </div>
+            )}
+            {riskSim && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>Basel III Monte Carlo Credit Risk (1,000 Trials)</strong>
+                  <span className={`fraud-pill ${riskSim.capitalVerdict === 'CAPITAL_EFFICIENT' ? 'CLEAR' : riskSim.capitalVerdict === 'MARGINAL_SPREAD' ? 'REVIEW_REQUIRED' : 'HIGH_FRAUD_RISK'}`}>
+                    {riskSim.capitalVerdict}
+                  </span>
+                </div>
+                <div style={{ marginTop: '0.5rem', fontSize: '0.86rem' }}>
+                  PD: <strong>{riskSim.probabilityOfDefaultPct}%</strong> • LGD: <strong>{riskSim.lossGivenDefaultPct}%</strong> • Expected Loss (ECL):{' '}
+                  <strong>${Number(riskSim.expectedCreditLoss).toLocaleString()}</strong> • 99% Credit VaR:{' '}
+                  <strong>${Number(riskSim.creditVar99).toLocaleString()}</strong> • RAROC: <strong>{riskSim.rarocPercent}%</strong>
+                </div>
+              </div>
+            )}
+            {selectedLoan.aiSummary && (
+              <div className="ai-box">
+                <strong>Executive Underwriting Brief:</strong>
+                <p style={{ margin: '0.35rem 0 0.75rem' }}>{selectedLoan.aiSummary}</p>
+                <strong>Extracted Financial Profile:</strong> {selectedLoan.aiExtractedData}
+              </div>
+            )}
+            <h3 style={{ fontSize: '0.95rem', marginTop: '1.1rem', marginBottom: '0.4rem' }}>Compliance &amp; Activity Ledger</h3>
+            <ul className="audit-list">
+              {auditLogs.map((log) => (
+                <li key={log.id} className="audit-item">
+                  <strong>{log.action}</strong> by {log.actorEmail} — {log.details}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {isStaff && (
+          <section className="card">
+            <div className="card-header">
+              <h2>
+                <span className="live-dot" style={{ background: sseConnected ? '#10b981' : '#6b7280' }} />
+                Live Desk Activity
+              </h2>
+              <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                {sseConnected ? 'Live Sync Active' : 'Connecting...'}
+              </span>
+            </div>
+            <div className="event-feed">
+              {liveEvents.map((ev, idx) => (
+                <div key={idx} className="event-row">
+                  <span>
+                    <strong>{ev.eventType}</strong> (Ref #{ev.loanId}) — {ev.message}
+                  </span>
+                  <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{ev.status}</span>
+                </div>
+              ))}
+              {liveEvents.length === 0 && (
+                <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                  Monitoring live applications, document verifications, and risk alerts...
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {isAdmin && (
+          <section className="card">
+            <div className="card-header">
+              <h2>Team &amp; Access Control</h2>
+              {telemetry && (
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getTelemetry(auth.token).then(setTelemetry).catch(() => {})}
+                >
+                  Refresh Telemetry
+                </button>
+              )}
+            </div>
+            {telemetry && (
+              <div className="kpi-grid" style={{ marginBottom: '1rem' }}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Risk Microservice</div>
+                  <div className="kpi-value" style={{ fontSize: '1.05rem' }}>{telemetry.riskServiceStatus}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">JVM Heap</div>
+                  <div className="kpi-value" style={{ fontSize: '1.05rem' }}>{telemetry.jvmUsedMemoryMb} / {telemetry.jvmMaxMemoryMb} MB</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Uptime</div>
+                  <div className="kpi-value" style={{ fontSize: '1.05rem' }}>{telemetry.uptimeSeconds}s</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Java Runtime</div>
+                  <div className="kpi-value" style={{ fontSize: '1.05rem' }}>{telemetry.javaVersion}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Metrics (C/A/F)</div>
+                  <div className="kpi-value" style={{ fontSize: '1.05rem' }}>
+                    {telemetry.loansCreatedMetric}/{telemetry.loansApprovedMetric}/{telemetry.fraudAlertsMetric}
+                  </div>
+                </div>
+              </div>
+            )}
+            <form onSubmit={handleCreateStaff} style={{ marginBottom: '1rem' }}>
+              <div className="form-row-2">
+                <input placeholder="Full Name" value={staffForm.fullName} onChange={(e) => setStaffForm({ ...staffForm, fullName: e.target.value })} required />
+                <input type="email" placeholder="Work Email" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} required />
+              </div>
+              <div className="form-row-2" style={{ marginTop: '0.5rem' }}>
+                <input type="password" placeholder="Temporary Password (min 8 chars)" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} required minLength={8} />
+                <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}>
+                  <option value="LOAN_OFFICER">LOAN_OFFICER</option>
+                  <option value="UNDERWRITER">UNDERWRITER</option>
+                  <option value="ADMIN">ADMIN</option>
+                </select>
+              </div>
+              <div className="btn-row">
+                <button type="submit" className="small">Provision Team Member</button>
+              </div>
+            </form>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th></tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td>#{u.id}</td>
+                      <td>{u.fullName}</td>
+                      <td>{u.email}</td>
+                      <td><span className="badge">{u.role}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </main>
+    </>
+  );
+}

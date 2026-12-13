@@ -1,0 +1,41 @@
+type Query {
+    portfolioRiskSnapshot: PortfolioRiskSnapshot!
+    loanRiskEvents(loanId: ID!): [RiskEventItem!]!
+    simulateCreditRisk(input: RiskSimulationInput!): MonteCarloRiskResult!
+}
+
+type PortfolioRiskSnapshot {
+    totalEventsProcessed: Int!
+    uniqueLoansTracked: Int!
+    fraudAlertsDetected: Int!
+    approvedCount: Int!
+    rejectedCount: Int!
+    recentEvents: [RiskEventItem!]!
+}
+
+type RiskEventItem {
+    loanId: ID!
+    eventType: String!
+    status: String!
+    actorEmail: String!
+    message: String!
+    timestamp: String!
+}
+
+input RiskSimulationInput {
+    requestedAmount: Float!
+    annualIncome: Float!
+    creditScore: Int!
+    termMonths: Int!
+    fraudRiskScore: Int
+    purpose: String
+}
+
+type MonteCarloRiskResult {
+    probabilityOfDefaultPct: Float!
+    lossGivenDefaultPct: Float!
+    expectedCreditLoss: Float!
+    creditVar99: Float!
+    rarocPercent: Float!
+    capitalVerdict: String!
+}

@@ -1,0 +1,93 @@
+const API_BASE = '/api';
+
+async function request(path, { method = 'GET', body, token, extraHeaders = {} } = {}) {
+  const headers = { 'Content-Type': 'application/json', ...extraHeaders };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export const api = {
+  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
+  refresh: (refreshToken) => request('/auth/refresh', { method: 'POST', body: { refreshToken } }),
+  logout: (token, refreshToken) =>
+    request('/auth/logout', { method: 'POST', body: { refreshToken }, token }),
+  changePassword: (currentPassword, newPassword, token) =>
+    request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword }, token }),
+  createLoan: (payload, token, idempotencyKey) =>
+    request('/loans', {
+      method: 'POST',
+      body: payload,
+      token,
+      extraHeaders: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    }),
+  simulateLoan: (payload, token) =>
+    request('/loans/simulate', { method: 'POST', body: payload, token }),
+  listLoans: (token, status = '', page = 0) =>
+    request(`/loans?size=10&page=${page}${status ? `&status=${status}` : ''}`, { token }),
+  listMyLoans: (token, page = 0) => request(`/loans/my?size=10&page=${page}`, { token }),
+  getSummary: (token) => request('/loans/summary', { token }),
+  getAnalytics: (token) => request('/loans/analytics', { token }),
+  listOfficers: (token) => request('/admin/officers', { token }),
+  listUsers: (token) => request('/admin/users', { token }),
+  getTelemetry: (token) => request('/v1/admin/telemetry', { token }),
+  createStaffUser: (payload, token) =>
+    request('/admin/users', { method: 'POST', body: payload, token }),
+  assignOfficer: (id, officerId, token) =>
+    request(`/loans/${id}/assign`, { method: 'PATCH', body: { officerId }, token }),
+  decideLoan: (id, status, decisionNotes, token) =>
+    request(`/loans/${id}/decision`, { method: 'PATCH', body: { status, decisionNotes }, token }),
+  autoDecideLoan: (id, token) =>
+    request(`/loans/${id}/auto-decision`, { method: 'POST', token }),
+  cancelLoan: (id, token) =>
+    request(`/loans/${id}/cancel`, { method: 'PATCH', token }),
+  analyzeLoan: (id, documentText, token) =>
+    request(`/ai/loans/${id}/analyze`, { method: 'POST', body: { documentText }, token }),
+  getAuditLogs: (id, token) => request(`/loans/${id}/audit`, { token }),
+  getRiskSimulation: (id, token) => request(`/loans/${id}/risk-simulation`, { token }),
+  askPolicy: (question, token) =>
+    request('/ai/policies/ask', { method: 'POST', body: { question }, token }),
+  addPolicy: (payload, token) =>
+    request('/ai/policies', { method: 'POST', body: payload, token }),
+  listPolicies: (token) => request('/ai/policies', { token }),
+  fetchGraphQlRiskSnapshot: async () => {
+    const res = await fetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: '{ portfolioRiskSnapshot { totalEventsProcessed uniqueLoansTracked fraudAlertsDetected approvedCount rejectedCount } }',
+      }),
+    });
+    if (!res.ok) throw new Error('GraphQL Risk Service unavailable');
+    const json = await res.json();
+    return json.data?.portfolioRiskSnapshot;
+  },
+  simulateGraphQlRisk: async (input) => {
+    const res = await fetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: `query($input: RiskSimulationInput!) {
+          simulateCreditRisk(input: $input) {
+            probabilityOfDefaultPct lossGivenDefaultPct expectedCreditLoss creditVar99 rarocPercent capitalVerdict
+          }
+        }`,
+        variables: { input },
+      }),
+    });
+    if (!res.ok) throw new Error('GraphQL Monte Carlo simulation failed');
+    const json = await res.json();
+    return json.data?.simulateCreditRisk;
+  },
+};

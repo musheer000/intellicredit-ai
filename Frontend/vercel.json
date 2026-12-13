@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://intellicredit-backend.onrender.com/api/:path*"
+    },
+    {
+      "source": "/graphql",
+      "destination": "https://intellicredit-risk-service.onrender.com/graphql"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
