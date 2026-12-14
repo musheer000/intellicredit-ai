@@ -46,7 +46,7 @@ services:
       - key: JWT_EXPIRATION_MS
         value: "900000"
       - key: APP_SEED_DEMO_DATA
-        value: "false"
+        value: "true"
       - key: CORS_ALLOWED_ORIGINS
         value: https://intellicredit-ai-psi.vercel.app
       - key: RISK_SERVICE_URL
