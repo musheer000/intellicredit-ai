@@ -9,9 +9,11 @@ const DEMO_USERS = [
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USD_TO_INR = 84;
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('intellicredit_theme') || 'dark');
+  const [currency, setCurrency] = useState(() => localStorage.getItem('intellicredit_currency') || 'USD');
   const [auth, setAuth] = useState(() => {
     try {
       const saved = sessionStorage.getItem('intellicredit_auth');
@@ -211,6 +213,19 @@ export default function App() {
   }, [theme]);
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  const toggleCurrency = () =>
+    setCurrency((c) => {
+      const next = c === 'USD' ? 'INR' : 'USD';
+      localStorage.setItem('intellicredit_currency', next);
+      return next;
+    });
+  const formatMoney = (usdAmount) => {
+    const n = Number(usdAmount || 0);
+    if (currency === 'INR') {
+      return `₹${Math.round(n * USD_TO_INR).toLocaleString('en-IN')}`;
+    }
+    return `$${n.toLocaleString('en-US')}`;
+  };
 
   useEffect(() => {
     if (auth) loadLoans(auth, statusFilter, page);
@@ -694,6 +709,9 @@ export default function App() {
           </div>
         </div>
         <div className="user-pill">
+          <button type="button" className="ghost small" onClick={toggleCurrency} title="Switch display currency (1 USD = ₹84)">
+            {currency === 'INR' ? '₹ INR' : '$ USD'}
+          </button>
           <button type="button" className="ghost small" onClick={toggleTheme}>
             {theme === 'dark' ? '☀ Light' : '☾ Dark'}
           </button>
@@ -772,7 +790,7 @@ export default function App() {
             </div>
             <div className="kpi-card">
               <div className="kpi-label">Sanctioned Volume</div>
-              <div className="kpi-value">${Number(summary.totalApprovedVolume || 0).toLocaleString()}</div>
+              <div className="kpi-value">{formatMoney(summary.totalApprovedVolume || 0)}</div>
             </div>
           </section>
         )}
@@ -828,7 +846,7 @@ export default function App() {
 
               <div className="form-row-2">
                 <div>
-                  <label>Amount ($1,000 – $5M)</label>
+                  <label>Amount ($1,000 – $5M • {formatMoney(form.requestedAmount)})</label>
                   <input
                     type="number"
                     className={loanValidation.errs.requestedAmount ? 'input-invalid' : ''}
@@ -851,7 +869,7 @@ export default function App() {
 
               <div className="form-row-2">
                 <div>
-                  <label>Annual Income ($)</label>
+                  <label>Annual Income ({formatMoney(form.annualIncome)})</label>
                   <input
                     type="number"
                     className={loanValidation.errs.annualIncome ? 'input-invalid' : ''}
@@ -900,8 +918,8 @@ export default function App() {
                   </span>
                 </div>
                 <div style={{ marginTop: '0.5rem', fontSize: '0.84rem' }}>
-                  EMI: <strong>${simulation.monthlyEmi}/mo</strong> • Offered APR: <strong>{simulation.offeredApr}%</strong> • Total Interest:{' '}
-                  <strong>${Number(simulation.totalInterest).toLocaleString()}</strong> • Stressed DTI: <strong>{simulation.stressedDtiPercent}%</strong>
+                  EMI: <strong>{formatMoney(simulation.monthlyEmi)}/mo</strong> • Offered APR: <strong>{simulation.offeredApr}%</strong> • Total Interest:{' '}
+                  <strong>{formatMoney(simulation.totalInterest)}</strong> • Stressed DTI: <strong>{simulation.stressedDtiPercent}%</strong>
                 </div>
                 <div style={{ marginTop: '0.4rem', fontSize: '0.82rem', color: 'var(--gold)' }}>
                   {simulation.counterOfferGuidance}
@@ -909,8 +927,8 @@ export default function App() {
                 {gqlSim && (
                   <div style={{ marginTop: '0.55rem', paddingTop: '0.55rem', borderTop: '1px solid var(--border)', fontSize: '0.81rem' }}>
                     <strong>GraphQL Risk Microservice (5,000-Trial Monte Carlo):</strong> PD <strong>{gqlSim.probabilityOfDefaultPct}%</strong> • ECL{' '}
-                    <strong>${Number(gqlSim.expectedCreditLoss).toLocaleString()}</strong> • 99% VaR{' '}
-                    <strong>${Number(gqlSim.creditVar99).toLocaleString()}</strong> • RAROC <strong>{gqlSim.rarocPercent}%</strong> ({gqlSim.capitalVerdict})
+                    <strong>{formatMoney(gqlSim.expectedCreditLoss)}</strong> • 99% VaR{' '}
+                    <strong>{formatMoney(gqlSim.creditVar99)}</strong> • RAROC <strong>{gqlSim.rarocPercent}%</strong> ({gqlSim.capitalVerdict})
                   </div>
                 )}
                 {previewMl && (
@@ -928,7 +946,7 @@ export default function App() {
                       <div key={yr.year} style={{ fontSize: '0.78rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span>Year {yr.year}</span>
-                          <span>Principal ${Number(yr.principalPaid).toLocaleString()} • Interest ${Number(yr.interestPaid).toLocaleString()} • Bal ${Number(yr.endingBalance).toLocaleString()}</span>
+                          <span>Principal {formatMoney(yr.principalPaid)} • Interest {formatMoney(yr.interestPaid)} • Bal {formatMoney(yr.endingBalance)}</span>
                         </div>
                         <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(239, 68, 68, 0.35)', overflow: 'hidden', marginTop: '3px' }}>
                           <div style={{ width: `${pPct}%`, height: '100%', background: 'var(--emerald)' }} />
@@ -1021,7 +1039,7 @@ export default function App() {
                     <td><strong>#{loan.id}</strong></td>
                     <td>{loan.applicantName}</td>
                     <td>{loan.loanPurpose}</td>
-                    <td>${Number(loan.requestedAmount).toLocaleString()}</td>
+                    <td>{formatMoney(loan.requestedAmount)}</td>
                     <td><strong>{loan.intelliScore}/100</strong></td>
                     <td>
                       <span className={`fraud-pill ${loan.fraudVerdict || 'CLEAR'}`}>
@@ -1152,8 +1170,8 @@ export default function App() {
                 </div>
                 <div style={{ marginTop: '0.5rem', fontSize: '0.86rem' }}>
                   PD: <strong>{riskSim.probabilityOfDefaultPct}%</strong> • LGD: <strong>{riskSim.lossGivenDefaultPct}%</strong> • Expected Loss (ECL):{' '}
-                  <strong>${Number(riskSim.expectedCreditLoss).toLocaleString()}</strong> • 99% Credit VaR:{' '}
-                  <strong>${Number(riskSim.creditVar99).toLocaleString()}</strong> • RAROC: <strong>{riskSim.rarocPercent}%</strong>
+                  <strong>{formatMoney(riskSim.expectedCreditLoss)}</strong> • 99% Credit VaR:{' '}
+                  <strong>{formatMoney(riskSim.creditVar99)}</strong> • RAROC: <strong>{riskSim.rarocPercent}%</strong>
                 </div>
               </div>
             )}
@@ -1192,7 +1210,7 @@ export default function App() {
                       <div key={sc.scenario} style={{ padding: '0.45rem 0.6rem', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '0.8rem' }}>
                         <div style={{ fontWeight: 600 }}>{sc.scenario}</div>
                         <div>Stressed PD: <strong>{sc.stressedPdPct}%</strong> ({sc.grade})</div>
-                        <div>Expected Loss: <strong>${Number(sc.expectedLossAmount).toLocaleString()}</strong></div>
+                        <div>Expected Loss: <strong>{formatMoney(sc.expectedLossAmount)}</strong></div>
                       </div>
                     ))}
                   </div>
