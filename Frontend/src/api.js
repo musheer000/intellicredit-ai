@@ -57,6 +57,9 @@ export const api = {
   getAuditLogs: (id, token) => request(`/loans/${id}/audit`, { token }),
   getRiskSimulation: (id, token) => request(`/loans/${id}/risk-simulation`, { token }),
   getLoanMlIntelligence: (id, token) => request(`/loans/${id}/ml-intelligence`, { token }),
+  getRbiKfs: (id, token) => request(`/loans/${id}/rbi-kfs`, { token }),
+  checkIndianCompliance: (payload, token) =>
+    request('/loans/indian-compliance-check', { method: 'POST', body: payload, token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>

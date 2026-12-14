@@ -9,6 +9,7 @@ import com.intellicredit.service.AmortizationEngine;
 import com.intellicredit.service.AutoUnderwritingService;
 import com.intellicredit.service.ExpectedLossEngine;
 import com.intellicredit.service.IdempotencyService;
+import com.intellicredit.service.IndianBankingComplianceService;
 import com.intellicredit.service.LoanService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -32,6 +33,7 @@ public class LoanController {
     private final AutoUnderwritingService autoUnderwritingService;
     private final ResilientRiskGateway resilientRiskGateway;
     private final ResilientMlGateway resilientMlGateway;
+    private final IndianBankingComplianceService indianComplianceService;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -42,6 +44,7 @@ public class LoanController {
             AutoUnderwritingService autoUnderwritingService,
             ResilientRiskGateway resilientRiskGateway,
             ResilientMlGateway resilientMlGateway,
+            IndianBankingComplianceService indianComplianceService,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -50,6 +53,7 @@ public class LoanController {
         this.autoUnderwritingService = autoUnderwritingService;
         this.resilientRiskGateway = resilientRiskGateway;
         this.resilientMlGateway = resilientMlGateway;
+        this.indianComplianceService = indianComplianceService;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -200,5 +204,24 @@ public class LoanController {
         String url = body.get("url");
         ssrfGuard.validateExternalUrl(url);
         return Map.of("valid", true, "url", url);
+    }
+
+    @GetMapping("/{id}/rbi-kfs")
+    public IndianBankingComplianceService.RbiKfsReport getRbiKfs(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return indianComplianceService.buildKfsReport(loan);
+    }
+
+    @PostMapping("/indian-compliance-check")
+    public Map<String, Object> checkIndianCompliance(@RequestBody Map<String, Object> body) {
+        java.math.BigDecimal amount = new java.math.BigDecimal(String.valueOf(body.getOrDefault("requestedAmount", "25000")));
+        int termMonths = Integer.parseInt(String.valueOf(body.getOrDefault("termMonths", "36")));
+        String purpose = String.valueOf(body.getOrDefault("loanPurpose", "SME Equipment"));
+        int creditScore = Integer.parseInt(String.valueOf(body.getOrDefault("creditScore", "750")));
+        double foir = Double.parseDouble(String.valueOf(body.getOrDefault("foirPercent", "22.0")));
+        double apr = Double.parseDouble(String.valueOf(body.getOrDefault("aprPercent", "9.5")));
+        String pan = body.get("pan") != null ? String.valueOf(body.get("pan")) : "";
+        String aadhaar = body.get("aadhaar") != null ? String.valueOf(body.get("aadhaar")) : "";
+        return indianComplianceService.buildRbiPreview(amount, termMonths, purpose, creditScore, foir, apr, pan, aadhaar);
     }
 }

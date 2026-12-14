@@ -43,6 +43,7 @@ export default function App() {
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [riskSim, setRiskSim] = useState(null);
   const [mlIntel, setMlIntel] = useState(null);
+  const [rbiKfs, setRbiKfs] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [simulation, setSimulation] = useState(null);
   const [gqlSim, setGqlSim] = useState(null);
@@ -455,13 +456,16 @@ export default function App() {
     setSelectedLoan(loan);
     setRiskSim(null);
     setMlIntel(null);
+    setRbiKfs(null);
     try {
-      const [logs, ml] = await Promise.all([
+      const [logs, ml, kfs] = await Promise.all([
         api.getAuditLogs(loan.id, auth.token),
         api.getLoanMlIntelligence(loan.id, auth.token).catch(() => null),
+        api.getRbiKfs(loan.id, auth.token).catch(() => null),
       ]);
       setAuditLogs(logs);
       setMlIntel(ml);
+      setRbiKfs(kfs);
       if (isStaff) {
         const sim = await api.getRiskSimulation(loan.id, auth.token);
         setRiskSim(sim);
@@ -1193,6 +1197,28 @@ export default function App() {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {rbiKfs && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>RBI Key Fact Statement (KFS) &amp; Indian Standards</strong>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                    <span className="role-chip">{rbiKfs.pslCategory}</span>
+                    <span className={`fraud-pill ${rbiKfs.foirCompliant ? 'CLEAR' : 'HIGH_FRAUD_RISK'}`}>
+                      {rbiKfs.foirCompliant ? `FOIR ${rbiKfs.foirPercent}% (<=50%)` : `FOIR ${rbiKfs.foirPercent}% (>50%)`}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>
+                  <strong>{rbiKfs.cibilBand}</strong> • Principal: <strong>₹{Number(rbiKfs.principalInr).toLocaleString('en-IN')}</strong> • EMI:{' '}
+                  <strong>₹{Number(rbiKfs.monthlyEmiInr).toLocaleString('en-IN')}/mo</strong> • Fee (1% + 18% GST):{' '}
+                  <strong>₹{Number(rbiKfs.processingFeeInr).toLocaleString('en-IN')} + ₹{Number(rbiKfs.gstOnFeeInr).toLocaleString('en-IN')}</strong> • Net Disbursal:{' '}
+                  <strong>₹{Number(rbiKfs.netDisbursalInr).toLocaleString('en-IN')}</strong>
+                </div>
+                <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: 'var(--muted)' }}>
+                  Cooling-Off Period: <strong>{rbiKfs.coolingOffDays} days</strong> • Nodal Officer: {rbiKfs.nodalGrievanceOfficer}
+                </div>
               </div>
             )}
             {selectedLoan.aiSummary && (
