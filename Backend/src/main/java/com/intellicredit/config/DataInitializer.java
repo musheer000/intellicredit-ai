@@ -24,13 +24,16 @@ public class DataInitializer {
             PolicyRagService policyRagService,
             PasswordEncoder passwordEncoder) {
         return args -> {
-            if (userRepository.count() == 0) {
-                userRepository.saveAll(List.of(
-                        new User("System Admin", "admin@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.ADMIN),
-                        new User("Priya Nair (Loan Officer)", "officer@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.LOAN_OFFICER),
-                        new User("Marcus Vance (Underwriter)", "underwriter@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.UNDERWRITER),
-                        new User("Alex Rivera (Applicant)", "applicant@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.APPLICANT)
-                ));
+            List<User> demoUsers = List.of(
+                    new User("System Admin", "admin@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.ADMIN),
+                    new User("Priya Nair (Loan Officer)", "officer@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.LOAN_OFFICER),
+                    new User("Marcus Vance (Underwriter)", "underwriter@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.UNDERWRITER),
+                    new User("Alex Rivera (Applicant)", "applicant@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.APPLICANT)
+            );
+            for (User demo : demoUsers) {
+                if (userRepository.findByEmail(demo.getEmail()).isEmpty()) {
+                    userRepository.save(demo);
+                }
             }
 
             if (policyRepository.count() == 0) {
