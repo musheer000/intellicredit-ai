@@ -33,14 +33,6 @@ services:
         value: PEM
       - key: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_CERTIFICATES
         sync: false
-
-  - type: web
-    name: intellicredit-ml-service
-    runtime: docker
-    rootDir: MlService
-    dockerfilePath: ./Dockerfile
-    plan: free
-    healthCheckPath: /health
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRATION_MS
