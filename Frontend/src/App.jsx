@@ -42,9 +42,11 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [riskSim, setRiskSim] = useState(null);
+  const [mlIntel, setMlIntel] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [simulation, setSimulation] = useState(null);
   const [gqlSim, setGqlSim] = useState(null);
+  const [previewMl, setPreviewMl] = useState(null);
   const [liveEvents, setLiveEvents] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
 
@@ -306,19 +308,17 @@ export default function App() {
   const handleSimulateLoan = async () => {
     setError('');
     if (!loanValidation.valid) return;
+    const payload = {
+      requestedAmount: Number(form.requestedAmount),
+      termMonths: Number(form.termMonths),
+      loanPurpose: form.loanPurpose.trim(),
+      annualIncome: Number(form.annualIncome),
+      creditScore: Number(form.creditScore),
+      documentText: form.documentText,
+    };
     try {
-      const [sim, mc] = await Promise.all([
-        api.simulateLoan(
-          {
-            requestedAmount: Number(form.requestedAmount),
-            termMonths: Number(form.termMonths),
-            loanPurpose: form.loanPurpose.trim(),
-            annualIncome: Number(form.annualIncome),
-            creditScore: Number(form.creditScore),
-            documentText: form.documentText,
-          },
-          auth.token
-        ),
+      const [sim, mc, ml] = await Promise.all([
+        api.simulateLoan(payload, auth.token),
         api.simulateGraphQlRisk({
           requestedAmount: Number(form.requestedAmount),
           annualIncome: Number(form.annualIncome),
@@ -327,9 +327,11 @@ export default function App() {
           fraudRiskScore: 0,
           purpose: form.loanPurpose.trim(),
         }).catch(() => null),
+        api.previewMlIntelligence(payload, auth.token).catch(() => null),
       ]);
       setSimulation(sim);
       setGqlSim(mc);
+      setPreviewMl(ml);
     } catch (err) {
       setError(err.message);
     }
@@ -452,9 +454,14 @@ export default function App() {
   const handleInspect = async (loan) => {
     setSelectedLoan(loan);
     setRiskSim(null);
+    setMlIntel(null);
     try {
-      const logs = await api.getAuditLogs(loan.id, auth.token);
+      const [logs, ml] = await Promise.all([
+        api.getAuditLogs(loan.id, auth.token),
+        api.getLoanMlIntelligence(loan.id, auth.token).catch(() => null),
+      ]);
       setAuditLogs(logs);
+      setMlIntel(ml);
       if (isStaff) {
         const sim = await api.getRiskSimulation(loan.id, auth.token);
         setRiskSim(sim);
@@ -902,6 +909,13 @@ export default function App() {
                     <strong>${Number(gqlSim.creditVar99).toLocaleString()}</strong> • RAROC <strong>{gqlSim.rarocPercent}%</strong> ({gqlSim.capitalVerdict})
                   </div>
                 )}
+                {previewMl && (
+                  <div style={{ marginTop: '0.45rem', paddingTop: '0.45rem', borderTop: '1px solid var(--border)', fontSize: '0.81rem' }}>
+                    <strong>ML Credit Intelligence ({previewMl.source}):</strong> ML PD <strong>{previewMl.mlProbabilityOfDefault}%</strong> • Grade{' '}
+                    <strong>{previewMl.mlCreditGrade}</strong> • Verdict <strong>{previewMl.recommendedDecision}</strong>
+                    {previewMl.anomaly?.isAnomaly ? ' • ⚠ Anomaly Flagged' : ''}
+                  </div>
+                )}
                 <div style={{ display: 'grid', gap: '0.4rem', marginTop: '0.75rem' }}>
                   {simulation.schedule.map((yr) => {
                     const tot = Math.max(1, Number(yr.principalPaid) + Number(yr.interestPaid));
@@ -1137,6 +1151,48 @@ export default function App() {
                   <strong>${Number(riskSim.expectedCreditLoss).toLocaleString()}</strong> • 99% Credit VaR:{' '}
                   <strong>${Number(riskSim.creditVar99).toLocaleString()}</strong> • RAROC: <strong>{riskSim.rarocPercent}%</strong>
                 </div>
+              </div>
+            )}
+            {mlIntel && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>ML Credit Intelligence &amp; Macro Stress Test</strong>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                    <span className="role-chip">{mlIntel.source}</span>
+                    <span className={`fraud-pill ${mlIntel.anomaly?.isAnomaly ? 'HIGH_FRAUD_RISK' : 'CLEAR'}`}>
+                      {mlIntel.anomaly?.isAnomaly ? 'ANOMALY_FLAGGED' : `GRADE_${mlIntel.mlCreditGrade}`}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ marginTop: '0.5rem', fontSize: '0.86rem' }}>
+                  ML PD: <strong>{mlIntel.mlProbabilityOfDefault}%</strong> • Decision: <strong>{mlIntel.recommendedDecision}</strong> • Model:{' '}
+                  <strong>{mlIntel.modelVersion}</strong> (AUC {mlIntel.trainingAuc})
+                </div>
+                {mlIntel.anomaly?.reason && (
+                  <div style={{ marginTop: '0.3rem', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                    <strong>Anomaly Check:</strong> {mlIntel.anomaly.reason}
+                  </div>
+                )}
+                {Array.isArray(mlIntel.featureContributions) && mlIntel.featureContributions.length > 0 && (
+                  <div style={{ marginTop: '0.55rem', display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    {mlIntel.featureContributions.slice(0, 4).map((f) => (
+                      <span key={f.feature} className="role-chip">
+                        {f.label}: {f.logOddsImpact >= 0 ? `+${f.logOddsImpact}` : f.logOddsImpact}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {Array.isArray(mlIntel.stressTestScenarios) && mlIntel.stressTestScenarios.length > 0 && (
+                  <div style={{ marginTop: '0.6rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem' }}>
+                    {mlIntel.stressTestScenarios.map((sc) => (
+                      <div key={sc.scenario} style={{ padding: '0.45rem 0.6rem', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '0.8rem' }}>
+                        <div style={{ fontWeight: 600 }}>{sc.scenario}</div>
+                        <div>Stressed PD: <strong>{sc.stressedPdPct}%</strong> ({sc.grade})</div>
+                        <div>Expected Loss: <strong>${Number(sc.expectedLossAmount).toLocaleString()}</strong></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             {selectedLoan.aiSummary && (

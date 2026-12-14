@@ -10,3 +10,7 @@ dist/
 .vercel/
 .netlify/
 .DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/

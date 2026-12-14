@@ -1,5 +1,6 @@
 package com.intellicredit.controller;
 
+import com.intellicredit.client.ResilientMlGateway;
 import com.intellicredit.client.ResilientRiskGateway;
 import com.intellicredit.domain.LoanStatus;
 import com.intellicredit.dto.LoanDtos.*;
@@ -30,6 +31,7 @@ public class LoanController {
     private final ExpectedLossEngine expectedLossEngine;
     private final AutoUnderwritingService autoUnderwritingService;
     private final ResilientRiskGateway resilientRiskGateway;
+    private final ResilientMlGateway resilientMlGateway;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -39,6 +41,7 @@ public class LoanController {
             ExpectedLossEngine expectedLossEngine,
             AutoUnderwritingService autoUnderwritingService,
             ResilientRiskGateway resilientRiskGateway,
+            ResilientMlGateway resilientMlGateway,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -46,6 +49,7 @@ public class LoanController {
         this.expectedLossEngine = expectedLossEngine;
         this.autoUnderwritingService = autoUnderwritingService;
         this.resilientRiskGateway = resilientRiskGateway;
+        this.resilientMlGateway = resilientMlGateway;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -151,6 +155,44 @@ public class LoanController {
     @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
     public Map<String, Object> getCrossServiceRiskEvents(@PathVariable Long id) {
         return resilientRiskGateway.fetchLoanRiskEvents(id);
+    }
+
+    @GetMapping("/{id}/ml-intelligence")
+    public Map<String, Object> getLoanMlIntelligence(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return resilientMlGateway.predictCreditIntelligence(Map.of(
+                "amount", loan.requestedAmount(),
+                "tenureMonths", loan.termMonths(),
+                "annualIncome", loan.annualIncome(),
+                "creditScore", loan.creditScore(),
+                "debtToIncomeRatio", loan.estimatedDtiPercent() != null ? loan.estimatedDtiPercent() : 25.0,
+                "loanType", inferLoanType(loan.loanPurpose())
+        ));
+    }
+
+    @PostMapping("/ml-preview")
+    public Map<String, Object> previewMlIntelligence(@Valid @RequestBody CreateLoanRequest request) {
+        double monthlyIncome = request.annualIncome().doubleValue() / 12.0;
+        double approxMonthlyInstallment = request.requestedAmount().doubleValue() / Math.max(request.termMonths(), 1);
+        double dti = Math.min(Math.max((approxMonthlyInstallment / Math.max(monthlyIncome, 1.0)) * 100.0, 5.0), 95.0);
+        return resilientMlGateway.predictCreditIntelligence(Map.of(
+                "amount", request.requestedAmount(),
+                "tenureMonths", request.termMonths(),
+                "annualIncome", request.annualIncome(),
+                "creditScore", request.creditScore(),
+                "debtToIncomeRatio", Math.round(dti * 100.0) / 100.0,
+                "loanType", inferLoanType(request.loanPurpose())
+        ));
+    }
+
+    private String inferLoanType(String purpose) {
+        if (purpose == null) return "PERSONAL";
+        String p = purpose.toUpperCase();
+        if (p.contains("HOME") || p.contains("MORTGAGE") || p.contains("HOUSE")) return "HOME";
+        if (p.contains("AUTO") || p.contains("CAR") || p.contains("VEHICLE")) return "AUTO";
+        if (p.contains("EDU") || p.contains("TUITION") || p.contains("STUDENT")) return "EDUCATION";
+        if (p.contains("BUS") || p.contains("ENTERPRISE") || p.contains("WORKING")) return "BUSINESS";
+        return "PERSONAL";
     }
 
     @PostMapping("/validate-source-url")

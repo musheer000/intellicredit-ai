@@ -56,6 +56,9 @@ export const api = {
     request(`/ai/loans/${id}/analyze`, { method: 'POST', body: { documentText }, token }),
   getAuditLogs: (id, token) => request(`/loans/${id}/audit`, { token }),
   getRiskSimulation: (id, token) => request(`/loans/${id}/risk-simulation`, { token }),
+  getLoanMlIntelligence: (id, token) => request(`/loans/${id}/ml-intelligence`, { token }),
+  previewMlIntelligence: (payload, token) =>
+    request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>
     request('/ai/policies/ask', { method: 'POST', body: { question }, token }),
   addPolicy: (payload, token) =>

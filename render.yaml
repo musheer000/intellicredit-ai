@@ -33,6 +33,14 @@ services:
         value: PEM
       - key: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_CERTIFICATES
         sync: false
+
+  - type: web
+    name: intellicredit-ml-service
+    runtime: docker
+    rootDir: MlService
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRATION_MS
@@ -43,6 +51,8 @@ services:
         value: https://intellicredit-ai-psi.vercel.app
       - key: RISK_SERVICE_URL
         value: https://intellicredit-risk-service.onrender.com
+      - key: ML_SERVICE_URL
+        value: https://intellicredit-ml-service.onrender.com
 
   - type: web
     name: intellicredit-risk-service
@@ -64,3 +74,11 @@ services:
         value: PEM
       - key: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_CERTIFICATES
         sync: false
+
+  - type: web
+    name: intellicredit-ml-service
+    runtime: docker
+    rootDir: MlService
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health

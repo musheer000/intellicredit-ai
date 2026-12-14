@@ -74,6 +74,8 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:900000}
   risk-service:
     url: ${RISK_SERVICE_URL:http://risk-service:8082}
+  ml-service:
+    url: ${ML_SERVICE_URL:http://ml-service:8000}
   kafka:
     topics:
       loan-events: intellicredit.loan.events
