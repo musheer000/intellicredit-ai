@@ -227,9 +227,9 @@ public class LoanController {
         var sim = amortizationEngine.simulate(
                 request.requestedAmount(),
                 request.termMonths(),
+                request.loanPurpose(),
                 request.annualIncome(),
-                request.creditScore(),
-                0.0
+                request.creditScore()
         );
         return counterOfferEngine.generatePlan(
                 0L,
