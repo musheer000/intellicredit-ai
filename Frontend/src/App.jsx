@@ -36,6 +36,7 @@ export default function App() {
   const [fbForm, setFbForm] = useState({ authorName: '', authorRole: 'Reviewer', rating: 5, comment: '' });
   const [fbBusy, setFbBusy] = useState(false);
   const [fbNotice, setFbNotice] = useState('');
+  const [activeTab, setActiveTab] = useState('apply');
 
   const [loans, setLoans] = useState([]);
   const [page, setPage] = useState(0);
@@ -343,6 +344,7 @@ export default function App() {
       );
       setNotice(`Credit application #${created.id} submitted — Credit Index ${created.intelliScore}/100 (${created.riskGrade}).`);
       await loadLoans();
+      setActiveTab('loans');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -983,6 +985,31 @@ export default function App() {
         </div>
       </header>
 
+      <nav className="desk-nav" aria-label="Workspace Pages">
+        <button type="button" className={`desk-tab ${activeTab === 'apply' ? 'active' : ''}`} onClick={() => setActiveTab('apply')}>
+          Apply &amp; Simulate
+        </button>
+        <button type="button" className={`desk-tab ${activeTab === 'loans' ? 'active' : ''}`} onClick={() => setActiveTab('loans')}>
+          {isStaff ? 'Underwriting Desk' : 'My Applications'} ({loans.length})
+        </button>
+        <button type="button" className={`desk-tab ${activeTab === 'copilot' ? 'active' : ''}`} onClick={() => setActiveTab('copilot')}>
+          Policy Copilot
+        </button>
+        {isStaff && (
+          <button type="button" className={`desk-tab ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
+            Portfolio &amp; Live Risk
+          </button>
+        )}
+        {isAdmin && (
+          <button type="button" className={`desk-tab ${activeTab === 'admin' ? 'active' : ''}`} onClick={() => setActiveTab('admin')}>
+            Admin &amp; Telemetry
+          </button>
+        )}
+        <button type="button" className={`desk-tab ${activeTab === 'feedback' ? 'active' : ''}`} onClick={() => setActiveTab('feedback')}>
+          Feedback
+        </button>
+      </nav>
+
       <main className="container">
         {pwModalOpen && (
           <section className="card">
@@ -1044,7 +1071,7 @@ export default function App() {
           </div>
         </section>
 
-        {isStaff && summary && (
+        {activeTab === 'analytics' && isStaff && summary && (
           <section className="kpi-grid">
             <div className="kpi-card">
               <div className="kpi-label">Total Portfolio</div>
@@ -1069,7 +1096,7 @@ export default function App() {
           </section>
         )}
 
-        {isStaff && analytics && (
+        {activeTab === 'analytics' && isStaff && analytics && (
           <section className="card">
             <div className="card-header">
               <h2>Portfolio Risk &amp; Compliance Mix</h2>
@@ -1106,7 +1133,9 @@ export default function App() {
           </section>
         )}
 
-        <div className="grid-2">
+        {(activeTab === 'apply' || activeTab === 'copilot') && (
+        <div className="grid-2" style={{ gridTemplateColumns: '1fr' }}>
+          {activeTab === 'apply' && (
           <section className="card">
             <h2>Credit Application</h2>
             <form onSubmit={handleCreateLoan} noValidate>
@@ -1232,7 +1261,9 @@ export default function App() {
               </div>
             )}
           </section>
+          )}
 
+          {activeTab === 'copilot' && (
           <section className="card">
             <div className="card-header">
               <h2>Credit Policy Copilot</h2>
@@ -1266,8 +1297,11 @@ export default function App() {
               </form>
             )}
           </section>
+          )}
         </div>
+        )}
 
+        {activeTab === 'loans' && (
         <section className="card">
           <div className="card-header">
             <h2>{isStaff ? 'Underwriting Desk' : 'My Credit Applications'}</h2>
@@ -1372,7 +1406,7 @@ export default function App() {
           </div>
         </section>
 
-        {selectedLoan && (
+        {activeTab === 'loans' && selectedLoan && (
           <section className="card">
             <div className="card-header">
               <h2>Underwriting Dossier — #{selectedLoan.id}</h2>
@@ -1567,7 +1601,7 @@ export default function App() {
           </section>
         )}
 
-        {isStaff && (
+        {activeTab === 'analytics' && isStaff && (
           <section className="card">
             <div className="card-header">
               <h2>
@@ -1596,7 +1630,7 @@ export default function App() {
           </section>
         )}
 
-        {isAdmin && (
+        {activeTab === 'admin' && isAdmin && (
           <section className="card">
             <div className="card-header">
               <h2>Team &amp; Access Control</h2>
@@ -1671,6 +1705,86 @@ export default function App() {
               </table>
             </div>
           </section>
+        )}
+
+        {activeTab === 'feedback' && (
+          <div className="grid-2">
+            <section className="card">
+              <h2 style={{ marginTop: 0 }}>Share Platform Feedback</h2>
+              {fbNotice && <div className="preview-bar" style={{ marginBottom: '0.75rem' }}>{fbNotice}</div>}
+              <form onSubmit={handleFeedbackSubmit}>
+                <div className="form-row-2">
+                  <div>
+                    <label>Your Name</label>
+                    <input
+                      value={fbForm.authorName}
+                      onChange={(e) => setFbForm({ ...fbForm, authorName: e.target.value })}
+                      placeholder={auth.fullName || 'Your Name'}
+                      required
+                      minLength={2}
+                    />
+                  </div>
+                  <div>
+                    <label>Role</label>
+                    <select value={fbForm.authorRole} onChange={(e) => setFbForm({ ...fbForm, authorRole: e.target.value })}>
+                      <option value="Applicant">Applicant</option>
+                      <option value="Loan Officer">Loan Officer</option>
+                      <option value="Underwriter">Underwriter</option>
+                      <option value="Admin">Admin</option>
+                      <option value="Reviewer">Reviewer</option>
+                    </select>
+                  </div>
+                </div>
+                <label>Rating</label>
+                <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      className={`star-btn ${fbForm.rating >= star ? 'active' : ''}`}
+                      onClick={() => setFbForm({ ...fbForm, rating: star })}
+                    >
+                      ★ {star}
+                    </button>
+                  ))}
+                </div>
+                <label>Feedback</label>
+                <textarea
+                  rows="3"
+                  value={fbForm.comment}
+                  onChange={(e) => setFbForm({ ...fbForm, comment: e.target.value })}
+                  placeholder="Share your experience with IntelliCredit AI..."
+                  required
+                  minLength={4}
+                />
+                <div className="btn-row">
+                  <button type="submit" className="gold" disabled={fbBusy}>
+                    {fbBusy ? 'Submitting...' : 'Submit Feedback'}
+                  </button>
+                </div>
+              </form>
+            </section>
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>Recent Reviews</h2>
+                <span className="role-chip">{feedbackList.length} saved</span>
+              </div>
+              <div className="feedback-list">
+                {feedbackList.map((fb) => (
+                  <div key={fb.id} className="feedback-item">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                      <strong>{fb.authorName} <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: '0.8rem' }}>• {fb.authorRole}</span></strong>
+                      <span style={{ color: 'var(--gold)', fontSize: '0.85rem' }}>{'★'.repeat(fb.rating || 5)}</span>
+                    </div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{fb.comment}</div>
+                  </div>
+                ))}
+                {feedbackList.length === 0 && (
+                  <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>No reviews yet.</div>
+                )}
+              </div>
+            </section>
+          </div>
         )}
       </main>
     </>
