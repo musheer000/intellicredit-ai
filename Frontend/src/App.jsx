@@ -31,6 +31,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [busySubmit, setBusySubmit] = useState(false);
   const [busyPolicy, setBusyPolicy] = useState(false);
+  const [feedbackList, setFeedbackList] = useState([]);
+  const [fbForm, setFbForm] = useState({ authorName: '', authorRole: 'Reviewer', rating: 5, comment: '' });
+  const [fbBusy, setFbBusy] = useState(false);
+  const [fbNotice, setFbNotice] = useState('');
 
   const [loans, setLoans] = useState([]);
   const [page, setPage] = useState(0);
@@ -233,6 +237,27 @@ export default function App() {
   useEffect(() => {
     if (auth) loadLoans(auth, statusFilter, page);
   }, [auth, statusFilter, page]);
+
+  useEffect(() => {
+    api.listFeedback().then(setFeedbackList).catch(() => {});
+  }, []);
+
+  const handleFeedbackSubmit = async (e) => {
+    e.preventDefault();
+    setFbNotice('');
+    if (fbForm.authorName.trim().length < 2 || fbForm.comment.trim().length < 4) return;
+    setFbBusy(true);
+    try {
+      const saved = await api.submitFeedback(fbForm);
+      setFeedbackList((prev) => [saved, ...prev].slice(0, 10));
+      setFbForm({ authorName: '', authorRole: 'Reviewer', rating: 5, comment: '' });
+      setFbNotice('Thank you! Your feedback has been saved.');
+    } catch (err) {
+      setFbNotice(err.message);
+    } finally {
+      setFbBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!auth || !['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role)) return;
@@ -612,44 +637,56 @@ export default function App() {
           <section className="welcome-hero">
             <span className="welcome-badge">
               <span className="live-dot" />
-              Enterprise Credit Intelligence • Java 21 • Python ML • RBI KFS
+              Institutional Credit &amp; RBI Compliance Platform
             </span>
             <h2 className="welcome-title">crafted for the<br />creditworthy.</h2>
             <p className="welcome-sub">
-              An institutional loan origination and credit intelligence platform unifying deterministic Java underwriting,
-              explainable Python machine learning, Basel III Monte Carlo risk modeling, and Indian RBI Key Fact Statement (KFS) compliance.
+              An enterprise loan origination and risk intelligence desk combining Java 21 workflows, explainable Python ML scoring,
+              Basel III Monte Carlo capital analytics, and Indian RBI Key Fact Statement (KFS) compliance.
             </p>
-            <div className="welcome-pillars">
-              <div className="welcome-pillar">
-                <div className="welcome-pillar-title">Polyglot ML &amp; Risk</div>
-                <div className="welcome-pillar-desc">
-                  Python FastAPI (<code>LogisticRegression</code> + <code>IsolationForest</code>) PD scoring, macro stress tests &amp; GraphQL Monte Carlo VaR.
-                </div>
+            <div className="welcome-stats">
+              <div className="welcome-stat">
+                <div className="welcome-stat-val">Java + Python</div>
+                <div className="welcome-stat-lbl">Resilient Polyglot ML</div>
               </div>
-              <div className="welcome-pillar">
-                <div className="welcome-pillar-title">Indian RBI Standards</div>
-                <div className="welcome-pillar-desc">
-                  RBI KFS in <code>₹ INR</code> (18% GST, 3-day cooling-off), FOIR &le; 50%, CIBIL bands, PSL tagging &amp; Verhoeff Aadhaar KYC.
-                </div>
+              <div className="welcome-stat">
+                <div className="welcome-stat-val">Basel III</div>
+                <div className="welcome-stat-lbl">Monte Carlo VaR &amp; ECL</div>
               </div>
-              <div className="welcome-pillar">
-                <div className="welcome-pillar-title">Zero-Trust &amp; Streaming</div>
-                <div className="welcome-pillar-desc">
-                  JWT with Upstash Redis revocation, Aiven Kafka <code>SASL_SSL</code> events, RAG Policy Copilot &amp; 3-option Counter-Offer Optimizer.
-                </div>
+              <div className="welcome-stat">
+                <div className="welcome-stat-val">RBI KFS</div>
+                <div className="welcome-stat-lbl">FOIR, PSL &amp; Verhoeff KYC</div>
+              </div>
+              <div className="welcome-stat">
+                <div className="welcome-stat-val">Kafka + Redis</div>
+                <div className="welcome-stat-lbl">Real-Time &amp; Zero-Trust</div>
               </div>
             </div>
-            <div className="welcome-roles">
-              <span className="role-chip">APPLICANT: Simulate &amp; Apply</span>
-              <span className="role-chip">LOAN OFFICER: Triage &amp; AI Brief</span>
-              <span className="role-chip">UNDERWRITER: ML, KFS &amp; STP</span>
-              <span className="role-chip">ADMIN: Portfolio &amp; Telemetry</span>
+            <div className="welcome-pillars">
+              <div className="welcome-pillar">
+                <div className="welcome-pillar-title">1. Originate &amp; Simulate</div>
+                <div className="welcome-pillar-desc">
+                  EMI stress tests, GraphQL Monte Carlo, Python PD predictions &amp; RAG Policy Copilot.
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <div className="welcome-pillar-title">2. Underwrite &amp; Restructure</div>
+                <div className="welcome-pillar-desc">
+                  AI briefs, 3-scenario macro stress testing, STP approval &amp; 3-option Counter-Offer Optimizer.
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <div className="welcome-pillar-title">3. Comply &amp; Audit</div>
+                <div className="welcome-pillar-desc">
+                  Downloadable <code>₹ INR</code> RBI KFS (18% GST), immutable audit ledger &amp; portfolio telemetry.
+                </div>
+              </div>
             </div>
           </section>
 
           <div className="card auth-card" style={{ width: '100%', maxWidth: '100%' }}>
             <h3 style={{ marginTop: 0, marginBottom: '0.25rem', fontSize: '1.2rem' }}>Enter the Credit Desk</h3>
-            <p className="hero-sub" style={{ marginBottom: '1rem' }}>Sign in with your account or try any of the 4 live banking roles below.</p>
+            <p className="hero-sub" style={{ marginBottom: '1rem' }}>Sign in with your account or test any of the 4 live banking roles below.</p>
             <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
               <button
                 type="button"
@@ -731,6 +768,90 @@ export default function App() {
             )}
           </div>
         </main>
+        <section className="feedback-section">
+          <div className="grid-2">
+            <div className="card">
+              <h3 style={{ marginTop: 0, marginBottom: '0.35rem' }}>Platform Feedback</h3>
+              <p style={{ marginTop: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>
+                Share your review as a reviewer, teammate, recruiter, or borrower — saved directly to TiDB Cloud MySQL.
+              </p>
+              {fbNotice && <div className="preview-bar" style={{ marginBottom: '0.75rem' }}>{fbNotice}</div>}
+              <form onSubmit={handleFeedbackSubmit}>
+                <div className="form-row-2">
+                  <div>
+                    <label>Your Name</label>
+                    <input
+                      value={fbForm.authorName}
+                      onChange={(e) => setFbForm({ ...fbForm, authorName: e.target.value })}
+                      placeholder="Alex / Teammate"
+                      required
+                      minLength={2}
+                    />
+                  </div>
+                  <div>
+                    <label>Role</label>
+                    <select value={fbForm.authorRole} onChange={(e) => setFbForm({ ...fbForm, authorRole: e.target.value })}>
+                      <option value="Reviewer">Reviewer</option>
+                      <option value="Teammate">Teammate</option>
+                      <option value="Recruiter">Recruiter</option>
+                      <option value="Underwriter">Underwriter</option>
+                      <option value="Applicant">Applicant</option>
+                    </select>
+                  </div>
+                </div>
+                <label>Rating</label>
+                <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      className={`star-btn ${fbForm.rating >= star ? 'active' : ''}`}
+                      onClick={() => setFbForm({ ...fbForm, rating: star })}
+                    >
+                      ★ {star}
+                    </button>
+                  ))}
+                </div>
+                <label>Feedback</label>
+                <textarea
+                  rows="3"
+                  value={fbForm.comment}
+                  onChange={(e) => setFbForm({ ...fbForm, comment: e.target.value })}
+                  placeholder="Share what worked well or what we should improve..."
+                  required
+                  minLength={4}
+                />
+                <div className="btn-row">
+                  <button type="submit" className="gold" disabled={fbBusy}>
+                    {fbBusy ? 'Submitting...' : 'Submit Feedback'}
+                  </button>
+                </div>
+              </form>
+            </div>
+            <div className="card">
+              <div className="card-header">
+                <h3 style={{ margin: 0 }}>Recent Reviews</h3>
+                <span className="role-chip">{feedbackList.length} saved</span>
+              </div>
+              <div className="feedback-list">
+                {feedbackList.map((fb) => (
+                  <div key={fb.id} className="feedback-item">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                      <strong>{fb.authorName} <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: '0.8rem' }}>• {fb.authorRole}</span></strong>
+                      <span style={{ color: 'var(--gold)', fontSize: '0.85rem' }}>{'★'.repeat(fb.rating || 5)}</span>
+                    </div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{fb.comment}</div>
+                  </div>
+                ))}
+                {feedbackList.length === 0 && (
+                  <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                    No reviews yet — be the first to leave feedback on IntelliCredit AI!
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
       </>
     );
   }

@@ -82,6 +82,8 @@ export const api = {
   addPolicy: (payload, token) =>
     request('/ai/policies', { method: 'POST', body: payload, token }),
   listPolicies: (token) => request('/ai/policies', { token }),
+  listFeedback: () => request('/feedback', { timeoutMs: 15000 }),
+  submitFeedback: (payload) => request('/feedback', { method: 'POST', body: payload, timeoutMs: 20000 }),
   fetchGraphQlRiskSnapshot: async () => {
     const res = await fetch('/graphql', {
       method: 'POST',
