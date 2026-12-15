@@ -36,6 +36,15 @@ public class User {
     @Column(length = 80)
     private String city;
 
+    @Column(length = 40)
+    private String employmentType;
+
+    @Column(length = 16)
+    private String panNumber;
+
+    @Column(length = 40)
+    private String employeeId;
+
     @Column(nullable = false)
     private boolean emailVerified = false;
 
@@ -110,6 +119,30 @@ public class User {
 
     public void setEmailVerified(boolean emailVerified) {
         this.emailVerified = emailVerified;
+    }
+
+    public String getEmploymentType() {
+        return employmentType;
+    }
+
+    public void setEmploymentType(String employmentType) {
+        this.employmentType = employmentType;
+    }
+
+    public String getPanNumber() {
+        return panNumber;
+    }
+
+    public void setPanNumber(String panNumber) {
+        this.panNumber = panNumber;
+    }
+
+    public String getEmployeeId() {
+        return employeeId;
+    }
+
+    public void setEmployeeId(String employeeId) {
+        this.employeeId = employeeId;
     }
 
     public Instant getCreatedAt() {

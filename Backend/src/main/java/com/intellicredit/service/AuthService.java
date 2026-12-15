@@ -97,6 +97,12 @@ public class AuthService {
         if (request.city() != null && !request.city().isBlank()) {
             user.setCity(request.city().trim());
         }
+        if (request.employmentType() != null && !request.employmentType().isBlank()) {
+            user.setEmploymentType(request.employmentType().trim());
+        }
+        if (request.panNumber() != null && !request.panNumber().isBlank()) {
+            user.setPanNumber(request.panNumber().trim().toUpperCase());
+        }
         user.setEmailVerified(requireEmailOtp);
         user = userRepository.save(user);
         return issueTokens(user);

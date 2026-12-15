@@ -110,6 +110,40 @@ public class OtpEmailService {
         redisTemplate.delete(attemptsKey);
     }
 
+    public void sendStaffWelcomeEmail(String toEmail, String fullName, String role, String employeeId) {
+        String safeName = (fullName == null || fullName.isBlank()) ? "Team Member" : fullName.trim();
+        String safeEmp = (employeeId == null || employeeId.isBlank()) ? "ASSIGNED-ON-DESK" : employeeId.trim();
+        String subject = "IntelliCredit AI — Your " + role + " Account Is Ready";
+        String html = """
+                <div style="font-family: 'Segoe UI', Arial, sans-serif; background:#0b0b0e; color:#f5f5f7; padding:32px; max-width:540px; margin:0 auto; border-radius:16px; border:1px solid #2b2b36;">
+                  <h2 style="margin:0 0 8px; color:#e6c36a;">Welcome to IntelliCredit AI Desk</h2>
+                  <p style="color:#d1d5db; font-size:14px; line-height:1.6;">
+                    Hello %s,<br/>
+                    Your official staff account has been provisioned by the Sole Administrator.
+                  </p>
+                  <div style="background:#141418; border:1px solid #e6c36a; border-radius:12px; padding:16px; margin:16px 0; font-size:14px;">
+                    <div><strong>Role:</strong> %s</div>
+                    <div><strong>Employee ID:</strong> %s</div>
+                    <div><strong>Login Email:</strong> %s</div>
+                  </div>
+                  <p style="color:#9ca3af; font-size:12px;">
+                    Sign in at <a href="https://intellicredit-ai-psi.vercel.app" style="color:#e6c36a;">intellicredit-ai-psi.vercel.app</a> using the temporary password provided by your Administrator and change it from the top bar.
+                  </p>
+                </div>
+                """.formatted(safeName, role, safeEmp, toEmail);
+        try {
+            if (mailWebhookUrl != null && !mailWebhookUrl.isBlank()) {
+                restClient.post()
+                        .uri(mailWebhookUrl.trim())
+                        .body(Map.of("to", toEmail, "subject", subject, "html", html))
+                        .retrieve()
+                        .toBodilessEntity();
+            }
+        } catch (Exception ex) {
+            log.warn("Staff welcome email skipped for {}: {}", toEmail, ex.getMessage());
+        }
+    }
+
     private void dispatchHtmlEmail(String purpose, String toEmail, String name, String otp) {
         boolean hasWebhook = mailWebhookUrl != null && !mailWebhookUrl.isBlank();
         if (!hasWebhook && (mailSender == null || mailPassword == null || mailPassword.isBlank())) {

@@ -4,6 +4,7 @@ import com.intellicredit.client.ResilientRiskGateway;
 import com.intellicredit.domain.Role;
 import com.intellicredit.domain.User;
 import com.intellicredit.repository.UserRepository;
+import com.intellicredit.service.OtpEmailService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
@@ -24,36 +25,46 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping({"/api/admin", "/api/v1/admin"})
 public class AdminController {
 
-    public record UserSummary(Long id, String fullName, String email, Role role) {}
+    public record UserSummary(Long id, String fullName, String email, Role role, String phoneNumber, String city, String employeeId) {
+        public UserSummary(Long id, String fullName, String email, Role role) {
+            this(id, fullName, email, role, null, null, null);
+        }
+    }
 
     public record CreateStaffRequest(
             @NotBlank @Size(min = 2, max = 120) String fullName,
             @NotBlank @Email @Size(max = 180) String email,
             @NotBlank @Size(min = 8, max = 100) String password,
-            @NotNull Role role
+            @NotNull Role role,
+            @Size(max = 25) String phoneNumber,
+            @Size(max = 80) String city,
+            @Size(max = 40) String employeeId
     ) {}
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final MeterRegistry meterRegistry;
     private final ResilientRiskGateway resilientRiskGateway;
+    private final OtpEmailService otpEmailService;
 
     public AdminController(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
-            ResilientRiskGateway resilientRiskGateway) {
+            ResilientRiskGateway resilientRiskGateway,
+            ObjectProvider<OtpEmailService> otpEmailServiceProvider) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.meterRegistry = meterRegistryProvider.getIfAvailable();
         this.resilientRiskGateway = resilientRiskGateway;
+        this.otpEmailService = otpEmailServiceProvider.getIfAvailable();
     }
 
     @GetMapping("/users")
     @PreAuthorize("hasRole('ADMIN')")
     public List<UserSummary> listUsers() {
         return userRepository.findAll().stream()
-                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole()))
+                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId()))
                 .toList();
     }
 
@@ -76,13 +87,27 @@ public class AdminController {
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
         }
-        User saved = userRepository.save(new User(
+        User newStaff = new User(
                 request.fullName().trim(),
                 normalizedEmail,
                 passwordEncoder.encode(request.password()),
                 request.role()
-        ));
-        return new UserSummary(saved.getId(), saved.getFullName(), saved.getEmail(), saved.getRole());
+        );
+        if (request.phoneNumber() != null && !request.phoneNumber().isBlank()) {
+            newStaff.setPhoneNumber(request.phoneNumber().trim());
+        }
+        if (request.city() != null && !request.city().isBlank()) {
+            newStaff.setCity(request.city().trim());
+        }
+        if (request.employeeId() != null && !request.employeeId().isBlank()) {
+            newStaff.setEmployeeId(request.employeeId().trim().toUpperCase());
+        }
+        newStaff.setEmailVerified(true);
+        User saved = userRepository.save(newStaff);
+        if (otpEmailService != null) {
+            otpEmailService.sendStaffWelcomeEmail(saved.getEmail(), saved.getFullName(), saved.getRole().name(), saved.getEmployeeId());
+        }
+        return new UserSummary(saved.getId(), saved.getFullName(), saved.getEmail(), saved.getRole(), saved.getPhoneNumber(), saved.getCity(), saved.getEmployeeId());
     }
 
     @GetMapping("/telemetry")

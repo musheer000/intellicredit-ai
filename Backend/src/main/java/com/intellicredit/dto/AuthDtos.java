@@ -18,10 +18,16 @@ public class AuthDtos {
             @NotBlank @Size(min = 8, max = 100) String password,
             @Size(max = 25) String phoneNumber,
             @Size(max = 80) String city,
+            @Size(max = 40) String employmentType,
+            @Size(max = 16) String panNumber,
             @Size(max = 10) String otp
     ) {
         public RegisterRequest(String fullName, String email, String password) {
-            this(fullName, email, password, null, null, null);
+            this(fullName, email, password, null, null, null, null, null);
+        }
+
+        public RegisterRequest(String fullName, String email, String password, String phoneNumber, String city, String otp) {
+            this(fullName, email, password, phoneNumber, city, null, null, otp);
         }
     }
 

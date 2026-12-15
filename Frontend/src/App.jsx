@@ -2,9 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 
 const DEMO_USERS = [
-  { label: 'Applicant', email: 'applicant@intellicredit.ai' },
-  { label: 'Loan Officer', email: 'officer@intellicredit.ai' },
-  { label: 'Underwriter', email: 'underwriter@intellicredit.ai' },
+  { label: 'Applicant Demo', email: 'applicant@intellicredit.ai' },
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,6 +26,8 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [city, setCity] = useState('');
+  const [employmentType, setEmploymentType] = useState('Salaried');
+  const [panNumber, setPanNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [authInfo, setAuthInfo] = useState('');
@@ -52,7 +52,7 @@ export default function App() {
   const [officers, setOfficers] = useState([]);
   const [users, setUsers] = useState([]);
   const [telemetry, setTelemetry] = useState(null);
-  const [staffForm, setStaffForm] = useState({ fullName: '', email: '', password: '', role: 'LOAN_OFFICER' });
+  const [staffForm, setStaffForm] = useState({ fullName: '', email: '', password: '', role: 'LOAN_OFFICER', phoneNumber: '', city: '', employeeId: '' });
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [riskSim, setRiskSim] = useState(null);
@@ -358,6 +358,8 @@ export default function App() {
           password,
           phoneNumber: phoneNumber.trim(),
           city: city.trim(),
+          employmentType,
+          panNumber: panNumber.trim().toUpperCase(),
           otp: otp.trim(),
         });
         persistAuth(res);
@@ -877,6 +879,25 @@ export default function App() {
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
                         placeholder="Bengaluru"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                    <div>
+                      <label>Employment Type</label>
+                      <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
+                        <option value="Salaried">Salaried</option>
+                        <option value="Self-Employed">Self-Employed</option>
+                        <option value="Business Owner">Business Owner</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label>PAN Number (Optional)</label>
+                      <input
+                        value={panNumber}
+                        onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                        placeholder="ABCDE1234F"
+                        maxLength={10}
                       />
                     </div>
                   </div>
@@ -1807,27 +1828,34 @@ export default function App() {
                 <input type="email" placeholder="Work Email" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} required />
               </div>
               <div className="form-row-2" style={{ marginTop: '0.5rem' }}>
-                <input type="password" placeholder="Temporary Password (min 8 chars)" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} required minLength={8} />
+                <input placeholder="Phone Number" value={staffForm.phoneNumber} onChange={(e) => setStaffForm({ ...staffForm, phoneNumber: e.target.value })} />
+                <input placeholder="Branch / City" value={staffForm.city} onChange={(e) => setStaffForm({ ...staffForm, city: e.target.value })} />
+              </div>
+              <div className="form-row-2" style={{ marginTop: '0.5rem' }}>
+                <input placeholder="Employee ID (e.g. EMP-LO-101)" value={staffForm.employeeId} onChange={(e) => setStaffForm({ ...staffForm, employeeId: e.target.value.toUpperCase() })} />
                 <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}>
                   <option value="LOAN_OFFICER">LOAN_OFFICER</option>
                   <option value="UNDERWRITER">UNDERWRITER</option>
                 </select>
               </div>
-              <div className="btn-row">
-                <button type="submit" className="small">Provision Team Member</button>
+              <div className="form-row-2" style={{ marginTop: '0.5rem' }}>
+                <input type="password" placeholder="Temporary Password (min 8 chars)" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} required minLength={8} />
+                <button type="submit" className="small">Provision Team Member &amp; Email Credentials</button>
               </div>
             </form>
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th></tr>
+                  <tr><th>ID</th><th>Emp ID</th><th>Name</th><th>Email</th><th>City / Phone</th><th>Role</th></tr>
                 </thead>
                 <tbody>
                   {users.map((u) => (
                     <tr key={u.id}>
                       <td>#{u.id}</td>
+                      <td>{u.employeeId || '—'}</td>
                       <td>{u.fullName}</td>
                       <td>{u.email}</td>
+                      <td>{[u.city, u.phoneNumber].filter(Boolean).join(' • ') || '—'}</td>
                       <td><span className="badge">{u.role}</span></td>
                     </tr>
                   ))}
