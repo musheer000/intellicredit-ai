@@ -690,25 +690,6 @@ export default function App() {
                 <div className="welcome-stat-lbl">Unified Live Workflow</div>
               </div>
             </div>
-            <div className="compare-card">
-              <strong style={{ fontSize: '0.88rem' }}>Why Choose IntelliCredit Over Legacy Lending?</strong>
-              <div className="compare-grid">
-                <div className="compare-col">
-                  <div style={{ fontWeight: 700, marginBottom: '0.25rem', color: 'var(--muted)' }}>Traditional Banking</div>
-                  <div>• Days or weeks for approval</div>
-                  <div>• Opaque fees &amp; fine print</div>
-                  <div>• Flat rejection with no guidance</div>
-                  <div>• Disconnected manual paperwork</div>
-                </div>
-                <div className="compare-col highlight">
-                  <div style={{ fontWeight: 700, marginBottom: '0.25rem', color: 'var(--gold)' }}>IntelliCredit Experience</div>
-                  <div>• Real-time scoring &amp; instant brief</div>
-                  <div>• Full KFS disclosure before signing</div>
-                  <div>• 3 tailored Counter-Offer options</div>
-                  <div>• Live 4-role desk &amp; policy copilot</div>
-                </div>
-              </div>
-            </div>
           </section>
 
           <section className="hero-visual-wrap">
@@ -724,10 +705,32 @@ export default function App() {
           </section>
         </main>
 
-        <section className="feedback-section" style={{ marginBottom: '1.5rem' }}>
+        <section className="feedback-section">
+          <div className="compare-card">
+            <strong style={{ fontSize: '0.95rem' }}>Why Choose IntelliCredit Over Legacy Lending?</strong>
+            <div className="compare-grid">
+              <div className="compare-col">
+                <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--muted)' }}>Traditional Banking</div>
+                <div>• Days or weeks for loan approval</div>
+                <div>• Opaque fees &amp; hidden fine print</div>
+                <div>• Flat rejection with zero guidance</div>
+                <div>• Disconnected manual paperwork</div>
+              </div>
+              <div className="compare-col highlight">
+                <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--gold)' }}>IntelliCredit Experience</div>
+                <div>• Real-time scoring &amp; instant executive brief</div>
+                <div>• Full Key Fact Statement before signing</div>
+                <div>• 3 tailored Counter-Offer restructuring options</div>
+                <div>• Live 4-role desk &amp; interactive policy copilot</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="feedback-section">
           <div className="welcome-pillars">
             <div className="welcome-pillar">
-              <img src="/images/hero-fintech-desk.jpg" alt="Instant Origination" className="pillar-img" />
+              <img src="/images/cartoon-instant-loan.jpg" alt="Instant Origination" className="pillar-img" />
               <div className="welcome-pillar-title">Why It Is Useful</div>
               <div className="welcome-pillar-desc">
                 Simulate EMIs, rate-hike resilience, and default risk upfront so borrowers and lenders agree with complete confidence.
@@ -847,7 +850,7 @@ export default function App() {
             <div className="card">
               <h3 style={{ marginTop: 0, marginBottom: '0.35rem' }}>Platform Feedback</h3>
               <p style={{ marginTop: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>
-                Share your review as a reviewer, teammate, recruiter, or borrower — saved directly to TiDB Cloud MySQL.
+                Share your review as a reviewer, teammate, recruiter, or borrower — saved live in real time.
               </p>
               {fbNotice && <div className="preview-bar" style={{ marginBottom: '0.75rem' }}>{fbNotice}</div>}
               <form onSubmit={handleFeedbackSubmit}>
