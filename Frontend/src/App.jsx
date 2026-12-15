@@ -23,6 +23,7 @@ export default function App() {
     }
   });
   const [authMode, setAuthMode] = useState('login');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -625,8 +626,22 @@ export default function App() {
             </div>
           </div>
           <div className="user-pill">
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => { setAuthMode('login'); setError(''); setAuthModalOpen(true); }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              className="gold small"
+              onClick={() => { setAuthMode('register'); setError(''); setAuthModalOpen(true); }}
+            >
+              Create Account
+            </button>
             <button type="button" className="ghost small" onClick={toggleTheme}>
-              {theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
+              {theme === 'dark' ? '☀ Light' : '☾ Dark'}
             </button>
           </div>
         </header>
@@ -634,7 +649,7 @@ export default function App() {
           <section className="welcome-hero">
             <span className="welcome-badge">
               <span className="live-dot" />
-              Next-Generation Intelligent Lending Desk
+              Live Real-Time Credit &amp; Underwriting Desk
             </span>
             <h2 className="welcome-title">crafted for the<br />creditworthy.</h2>
             <p className="welcome-sub">
@@ -645,22 +660,14 @@ export default function App() {
               <button
                 type="button"
                 className="gold"
-                onClick={() => {
-                  setAuthMode('login');
-                  setError('');
-                  document.getElementById('auth-desk-card')?.scrollIntoView({ behavior: 'smooth' });
-                }}
+                onClick={() => { setAuthMode('login'); setError(''); setAuthModalOpen(true); }}
               >
                 Sign In to Desk
               </button>
               <button
                 type="button"
                 className="secondary"
-                onClick={() => {
-                  setAuthMode('register');
-                  setError('');
-                  document.getElementById('auth-desk-card')?.scrollIntoView({ behavior: 'smooth' });
-                }}
+                onClick={() => { setAuthMode('register'); setError(''); setAuthModalOpen(true); }}
               >
                 Create Free Account
               </button>
@@ -681,26 +688,6 @@ export default function App() {
               <div className="welcome-stat">
                 <div className="welcome-stat-val">4 Desks</div>
                 <div className="welcome-stat-lbl">Unified Live Workflow</div>
-              </div>
-            </div>
-            <div className="welcome-pillars">
-              <div className="welcome-pillar">
-                <div className="welcome-pillar-title">Why It Is Useful</div>
-                <div className="welcome-pillar-desc">
-                  Simulate EMIs, rate-hike resilience, and default risk upfront so borrowers and lenders agree with complete confidence.
-                </div>
-              </div>
-              <div className="welcome-pillar">
-                <div className="welcome-pillar-title">Unique Advantages</div>
-                <div className="welcome-pillar-desc">
-                  Never a blind decline — get clear score drivers, 3 macro stress scenarios, and instant restructuring paths.
-                </div>
-              </div>
-              <div className="welcome-pillar">
-                <div className="welcome-pillar-title">Regulatory Trust</div>
-                <div className="welcome-pillar-desc">
-                  Built-in Key Fact Statement (KFS), Priority Sector tagging, 3-day cooling-off protection, and tamper-proof audit logs.
-                </div>
               </div>
             </div>
             <div className="compare-card">
@@ -724,11 +711,55 @@ export default function App() {
             </div>
           </section>
 
-          <div id="auth-desk-card" className="card auth-card" style={{ width: '100%', maxWidth: '100%' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '0.25rem', fontSize: '1.2rem' }}>
-              {authMode === 'login' ? 'Sign In to Your Desk' : 'Create Your Account'}
-            </h3>
-            <p className="hero-sub" style={{ marginBottom: '1rem' }}>Choose Sign In or Create Account below — or test any role with 1 click.</p>
+          <section className="hero-visual-wrap">
+            <img
+              src="/images/hero-fintech-desk.jpg"
+              alt="Intelligent Loan Approval & Real-Time Credit Desk Illustration"
+              className="hero-visual-img"
+            />
+            <div className="hero-visual-caption">
+              <span><span className="live-dot" />Real-Time Approval &amp; Risk Preview</span>
+              <span style={{ color: 'var(--gold)', fontWeight: 600 }}>Instant Eligibility</span>
+            </div>
+          </section>
+        </main>
+
+        <section className="feedback-section" style={{ marginBottom: '1.5rem' }}>
+          <div className="welcome-pillars">
+            <div className="welcome-pillar">
+              <img src="/images/hero-fintech-desk.jpg" alt="Instant Origination" className="pillar-img" />
+              <div className="welcome-pillar-title">Why It Is Useful</div>
+              <div className="welcome-pillar-desc">
+                Simulate EMIs, rate-hike resilience, and default risk upfront so borrowers and lenders agree with complete confidence.
+              </div>
+            </div>
+            <div className="welcome-pillar">
+              <img src="/images/cartoon-risk-engine.jpg" alt="Smart Counter-Offer Engine" className="pillar-img" />
+              <div className="welcome-pillar-title">Unique Advantages</div>
+              <div className="welcome-pillar-desc">
+                Never a blind decline — get clear score drivers, 3 macro stress scenarios, and instant restructuring paths.
+              </div>
+            </div>
+            <div className="welcome-pillar">
+              <img src="/images/cartoon-rbi-trust.jpg" alt="Regulatory Trust & KFS" className="pillar-img" />
+              <div className="welcome-pillar-title">Regulatory Trust</div>
+              <div className="welcome-pillar-desc">
+                Built-in Key Fact Statement (KFS), Priority Sector tagging, 3-day cooling-off protection, and tamper-proof audit logs.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {authModalOpen && (
+          <div className="auth-modal-backdrop" onClick={() => setAuthModalOpen(false)}>
+            <div className="card auth-modal-card" onClick={(e) => e.stopPropagation()}>
+              <div className="card-header" style={{ marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1.2rem' }}>
+                  {authMode === 'login' ? 'Sign In to Your Desk' : 'Create Your Account'}
+                </h3>
+                <button type="button" className="ghost small" onClick={() => setAuthModalOpen(false)}>✕ Close</button>
+              </div>
+              <p className="hero-sub" style={{ marginBottom: '1rem' }}>Choose Sign In or Create Account — or test any role with 1 click.</p>
             <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
               <button
                 type="button"
@@ -808,8 +839,9 @@ export default function App() {
                 </div>
               </>
             )}
+            </div>
           </div>
-        </main>
+        )}
         <section className="feedback-section">
           <div className="grid-2">
             <div className="card">
