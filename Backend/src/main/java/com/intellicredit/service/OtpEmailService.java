@@ -3,6 +3,7 @@ package com.intellicredit.service;
 import jakarta.mail.internet.MimeMessage;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -11,6 +12,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 /**
  * Generates, caches (5-minute TTL in Redis), verifies, and delivers
@@ -29,16 +31,21 @@ public class OtpEmailService {
     private final StringRedisTemplate redisTemplate;
     private final String fromAddress;
     private final String mailPassword;
+    private final String mailWebhookUrl;
+    private final RestClient restClient;
 
     public OtpEmailService(
             ObjectProvider<JavaMailSender> mailSenderProvider,
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
             @Value("${spring.mail.username:intellicreditai.support@gmail.com}") String fromAddress,
-            @Value("${spring.mail.password:}") String mailPassword) {
+            @Value("${spring.mail.password:}") String mailPassword,
+            @Value("${app.auth.mail-webhook-url:}") String mailWebhookUrl) {
         this.mailSender = mailSenderProvider.getIfAvailable();
         this.redisTemplate = redisTemplateProvider.getIfAvailable();
         this.fromAddress = fromAddress;
         this.mailPassword = mailPassword;
+        this.mailWebhookUrl = mailWebhookUrl;
+        this.restClient = RestClient.create();
     }
 
     public void sendOtp(String purpose, String email, String recipientName) {
@@ -96,7 +103,8 @@ public class OtpEmailService {
     }
 
     private void dispatchHtmlEmail(String purpose, String toEmail, String name, String otp) {
-        if (mailSender == null || mailPassword == null || mailPassword.isBlank()) {
+        boolean hasWebhook = mailWebhookUrl != null && !mailWebhookUrl.isBlank();
+        if (!hasWebhook && (mailSender == null || mailPassword == null || mailPassword.isBlank())) {
             throw new IllegalStateException("Email service is not configured. Contact intellicreditai.support@gmail.com.");
         }
         boolean isReset = "reset".equalsIgnoreCase(purpose);
@@ -131,6 +139,21 @@ public class OtpEmailService {
                 </div>
                 """.formatted(title, safeName, subtitle, otp);
 
+        if (mailWebhookUrl != null && !mailWebhookUrl.isBlank()) {
+            try {
+                restClient.post()
+                        .uri(mailWebhookUrl.trim())
+                        .body(Map.of("to", toEmail, "subject", subject, "html", html))
+                        .retrieve()
+                        .toBodilessEntity();
+                log.info("Sent {} OTP email via HTTPS webhook to {}", purpose, toEmail);
+                return;
+            } catch (Exception ex) {
+                log.error("HTTPS mail webhook failed for {}: {}", toEmail, ex.getMessage());
+                throw new IllegalStateException("Unable to deliver OTP email via HTTPS relay.");
+            }
+        }
+
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, "UTF-8");
@@ -142,7 +165,7 @@ public class OtpEmailService {
             log.info("Sent {} OTP email to {}", purpose, toEmail);
         } catch (Exception ex) {
             log.error("Failed to send {} OTP email to {}: {}", purpose, toEmail, ex.getMessage());
-            throw new IllegalStateException("Unable to deliver OTP email right now. Please verify the email address.");
+            throw new IllegalStateException("Unable to deliver OTP email right now (outbound SMTP may be blocked on free cloud hosting).");
         }
     }
 }
