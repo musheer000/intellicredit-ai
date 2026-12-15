@@ -1405,6 +1405,7 @@ export default function App() {
             </div>
           </div>
         </section>
+        )}
 
         {activeTab === 'loans' && selectedLoan && (
           <section className="card">
