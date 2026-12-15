@@ -1071,6 +1071,71 @@ button.gold:hover:not(:disabled) {
   position: relative;
 }
 
+/* Responsive Breakpoints (must come after base rules) */
+@media (max-width: 1024px) {
+  .welcome-shell {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+    padding: 2rem 1.25rem 1.75rem;
+  }
+  .welcome-pillars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .feedback-section,
+  .founder-footer {
+    padding: 0 1.25rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .welcome-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .welcome-pillars {
+    grid-template-columns: 1fr;
+  }
+  .compare-grid {
+    grid-template-columns: 1fr;
+  }
+  .founder-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.25rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 0.85rem 1rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+  }
+  .user-pill {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .welcome-shell {
+    padding: 1.35rem 1rem 1.25rem;
+    gap: 1.35rem;
+  }
+  .feedback-section,
+  .founder-footer {
+    padding: 0 1rem;
+    margin-bottom: 1.35rem;
+  }
+  .welcome-title {
+    font-size: 2.05rem;
+  }
+  .hero-visual-caption {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+}
+
 :root[data-theme='light'] .welcome-badge {
   background: #f3f4f6;
   border-color: #000000;
