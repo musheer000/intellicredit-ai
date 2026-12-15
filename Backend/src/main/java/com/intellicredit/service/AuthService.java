@@ -6,6 +6,7 @@ import com.intellicredit.dto.AuthDtos.AuthResponse;
 import com.intellicredit.dto.AuthDtos.ChangePasswordRequest;
 import com.intellicredit.dto.AuthDtos.LoginRequest;
 import com.intellicredit.dto.AuthDtos.RegisterRequest;
+import com.intellicredit.dto.AuthDtos.ResetPasswordRequest;
 import com.intellicredit.repository.UserRepository;
 import com.intellicredit.security.JwtService;
 import io.jsonwebtoken.Claims;
@@ -15,6 +16,8 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,16 +34,45 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final StringRedisTemplate redisTemplate;
+    private final OtpEmailService otpEmailService;
+    private final String adminEmail;
+    private final boolean requireEmailOtp;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+        this(userRepository, passwordEncoder, jwtService, redisTemplateProvider, null, "intellicreditai.support@gmail.com", false);
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+            ObjectProvider<OtpEmailService> otpEmailServiceProvider,
+            @Value("${app.auth.admin-email:intellicreditai.support@gmail.com}") String adminEmail,
+            @Value("${app.auth.require-email-otp:true}") boolean requireEmailOtp) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.redisTemplate = redisTemplateProvider.getIfAvailable();
+        this.otpEmailService = otpEmailServiceProvider != null ? otpEmailServiceProvider.getIfAvailable() : null;
+        this.adminEmail = adminEmail.trim().toLowerCase();
+        this.requireEmailOtp = requireEmailOtp;
+    }
+
+    public void sendRegistrationOtp(String email, String fullName) {
+        String normalizedEmail = email.trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
+        }
+        if (otpEmailService == null) {
+            throw new IllegalStateException("OTP email service is unavailable");
+        }
+        otpEmailService.sendOtp("register", normalizedEmail, fullName);
     }
 
     @Transactional
@@ -49,6 +81,9 @@ public class AuthService {
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
         }
+        if (requireEmailOtp && otpEmailService != null) {
+            otpEmailService.verifyOtp("register", normalizedEmail, request.otp());
+        }
         // Public registration always creates APPLICANT; staff roles require ADMIN provisioning.
         User user = new User(
                 request.fullName().trim(),
@@ -56,8 +91,45 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 Role.APPLICANT
         );
+        if (request.phoneNumber() != null && !request.phoneNumber().isBlank()) {
+            user.setPhoneNumber(request.phoneNumber().trim());
+        }
+        if (request.city() != null && !request.city().isBlank()) {
+            user.setCity(request.city().trim());
+        }
+        user.setEmailVerified(requireEmailOtp);
         user = userRepository.save(user);
         return issueTokens(user);
+    }
+
+    public void sendForgotPasswordOtp(String email) {
+        String normalizedEmail = email.trim().toLowerCase();
+        if (normalizedEmail.equals(adminEmail)) {
+            throw new IllegalArgumentException("Password reset via OTP is disabled for the sole Admin account.");
+        }
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new IllegalArgumentException("No account found for email: " + normalizedEmail));
+        if (otpEmailService == null) {
+            throw new IllegalStateException("OTP email service is unavailable");
+        }
+        otpEmailService.sendOtp("reset", normalizedEmail, user.getFullName());
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (normalizedEmail.equals(adminEmail)) {
+            throw new IllegalArgumentException("Password reset via OTP is disabled for the sole Admin account.");
+        }
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new IllegalArgumentException("No account found for email: " + normalizedEmail));
+        if (otpEmailService == null) {
+            throw new IllegalStateException("OTP email service is unavailable");
+        }
+        otpEmailService.verifyOtp("reset", normalizedEmail, request.otp());
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+        clearFailedAttempts(normalizedEmail);
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +208,16 @@ public class AuthService {
                 log.debug("Redis refresh token save skipped: {}", ex.getMessage());
             }
         }
-        return new AuthResponse(accessToken, refreshToken, user.getId(), user.getFullName(), user.getEmail(), user.getRole());
+        return new AuthResponse(
+                accessToken,
+                refreshToken,
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getRole(),
+                user.getPhoneNumber(),
+                user.getCity()
+        );
     }
 
     private void checkLoginLockout(String email) {

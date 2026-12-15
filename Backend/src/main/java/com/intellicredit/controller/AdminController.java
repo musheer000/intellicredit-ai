@@ -69,6 +69,9 @@ public class AdminController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('ADMIN')")
     public UserSummary createStaffUser(@Valid @RequestBody CreateStaffRequest request) {
+        if (request.role() == Role.ADMIN) {
+            throw new IllegalArgumentException("Only one Admin account (intellicreditai.support@gmail.com) is permitted.");
+        }
         String normalizedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);

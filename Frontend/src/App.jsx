@@ -5,7 +5,6 @@ const DEMO_USERS = [
   { label: 'Applicant', email: 'applicant@intellicredit.ai' },
   { label: 'Loan Officer', email: 'officer@intellicredit.ai' },
   { label: 'Underwriter', email: 'underwriter@intellicredit.ai' },
-  { label: 'Admin', email: 'admin@intellicredit.ai' },
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,6 +26,11 @@ export default function App() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [city, setCity] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [authInfo, setAuthInfo] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,11 +97,14 @@ export default function App() {
     }
     if (!password) {
       errs.password = 'Password is required.';
-    } else if (authMode === 'register' && password.length < 8) {
+    } else if ((authMode === 'register' || authMode === 'forgot') && password.length < 8) {
       errs.password = 'Password must be at least 8 characters.';
     }
+    if ((authMode === 'register' || authMode === 'forgot') && otpSent && !/^\d{6}$/.test(otp.trim())) {
+      errs.otp = 'Enter the 6-digit OTP sent to your email.';
+    }
     return errs;
-  }, [authMode, fullName, email, password]);
+  }, [authMode, fullName, email, password, otp, otpSent]);
 
   const loanValidation = useMemo(() => {
     const errs = {};
@@ -304,17 +311,69 @@ export default function App() {
     };
   }, [auth]);
 
+  const handleSendOtp = async () => {
+    setError('');
+    setAuthInfo('');
+    if (!EMAIL_RE.test(email.trim())) {
+      setError('Enter a valid email address first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (authMode === 'register') {
+        await api.sendRegisterOtp({ email: email.trim(), fullName: fullName.trim() });
+        setAuthInfo(`Verification OTP sent to ${email.trim()}. Check your inbox (valid 5 minutes).`);
+      } else {
+        await api.forgotPassword(email.trim());
+        setAuthInfo(`Password reset OTP sent to ${email.trim()}. Check your inbox (valid 5 minutes).`);
+      }
+      setOtpSent(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setNotice('');
+    setAuthInfo('');
     if (Object.keys(authErrors).length > 0) return;
+    if ((authMode === 'register' || authMode === 'forgot') && !otpSent) {
+      await handleSendOtp();
+      return;
+    }
     setBusy(true);
     try {
-      const res = authMode === 'login'
-        ? await api.login(email.trim(), password)
-        : await api.register({ fullName: fullName.trim(), email: email.trim(), password });
-      persistAuth(res);
+      if (authMode === 'login') {
+        const res = await api.login(email.trim(), password);
+        persistAuth(res);
+        setAuthModalOpen(false);
+      } else if (authMode === 'register') {
+        const res = await api.register({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          phoneNumber: phoneNumber.trim(),
+          city: city.trim(),
+          otp: otp.trim(),
+        });
+        persistAuth(res);
+        setAuthModalOpen(false);
+      } else if (authMode === 'forgot') {
+        await api.resetPassword({
+          email: email.trim(),
+          otp: otp.trim(),
+          newPassword: password,
+        });
+        setAuthMode('login');
+        setOtp('');
+        setOtpSent(false);
+        setPassword('');
+        setAuthInfo('Password reset successful! Sign in with your new password.');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -760,17 +819,21 @@ export default function App() {
             <div className="card auth-modal-card" onClick={(e) => e.stopPropagation()}>
               <div className="card-header" style={{ marginBottom: '0.5rem' }}>
                 <h3 style={{ margin: 0, fontSize: '1.2rem' }}>
-                  {authMode === 'login' ? 'Sign In to Your Desk' : 'Create Your Account'}
+                  {authMode === 'login' ? 'Sign In to Your Desk' : authMode === 'register' ? 'Create Your Account' : 'Reset Password via Email OTP'}
                 </h3>
                 <button type="button" className="ghost small" onClick={() => setAuthModalOpen(false)}>✕ Close</button>
               </div>
-              <p className="hero-sub" style={{ marginBottom: '1rem' }}>Choose Sign In or Create Account — or test any role with 1 click.</p>
+              <p className="hero-sub" style={{ marginBottom: '1rem' }}>
+                {authMode === 'forgot'
+                  ? 'Enter your registered user email to receive a 6-digit security OTP.'
+                  : 'Choose Sign In or Create Account — email OTP verification keeps your profile secure.'}
+              </p>
             <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
               <button
                 type="button"
                 className={authMode === 'login' ? '' : 'ghost'}
                 style={{ flex: 1 }}
-                onClick={() => { setAuthMode('login'); setError(''); }}
+                onClick={() => { setAuthMode('login'); setError(''); setAuthInfo(''); setOtpSent(false); }}
               >
                 Sign In
               </button>
@@ -778,13 +841,14 @@ export default function App() {
                 type="button"
                 className={authMode === 'register' ? '' : 'ghost'}
                 style={{ flex: 1 }}
-                onClick={() => { setAuthMode('register'); setError(''); }}
+                onClick={() => { setAuthMode('register'); setError(''); setAuthInfo(''); setOtpSent(false); }}
               >
                 Create Account
               </button>
             </div>
 
             {error && <div className="alert error" style={{ marginBottom: '0.75rem' }}>{error}</div>}
+            {authInfo && <div className="alert success" style={{ marginBottom: '0.75rem' }}>{authInfo}</div>}
 
             <form onSubmit={handleAuthSubmit} noValidate>
               {authMode === 'register' && (
@@ -797,6 +861,25 @@ export default function App() {
                     placeholder="Alex Rivera"
                   />
                   {authErrors.fullName && <div className="field-error">{authErrors.fullName}</div>}
+
+                  <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                    <div>
+                      <label>Phone Number</label>
+                      <input
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        placeholder="+91 98765 43210"
+                      />
+                    </div>
+                    <div>
+                      <label>City</label>
+                      <input
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder="Bengaluru"
+                      />
+                    </div>
+                  </div>
                 </>
               )}
 
@@ -810,7 +893,7 @@ export default function App() {
               />
               {email && authErrors.email && <div className="field-error">{authErrors.email}</div>}
 
-              <label>Password</label>
+              <label>{authMode === 'forgot' ? 'New Password' : 'Password'}</label>
               <input
                 type="password"
                 className={password && authErrors.password ? 'input-invalid' : ''}
@@ -820,11 +903,58 @@ export default function App() {
               />
               {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
 
+              {(authMode === 'register' || authMode === 'forgot') && (
+                <div style={{ marginTop: '0.6rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={{ marginTop: 0 }}>6-Digit Email OTP</label>
+                    <button type="button" className="ghost small" onClick={handleSendOtp} disabled={busy}>
+                      {otpSent ? 'Resend OTP' : 'Send Email OTP'}
+                    </button>
+                  </div>
+                  <input
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    placeholder="Enter 6-digit OTP from email"
+                    maxLength={6}
+                  />
+                  {otpSent && authErrors.otp && <div className="field-error">{authErrors.otp}</div>}
+                </div>
+              )}
+
               <div className="btn-row">
                 <button type="submit" className="gold" style={{ width: '100%' }} disabled={busy || Object.keys(authErrors).length > 0}>
-                  {busy ? 'Authenticating...' : authMode === 'login' ? 'Enter Desk' : 'Open Applicant Profile'}
+                  {busy
+                    ? 'Processing...'
+                    : authMode === 'login'
+                      ? 'Enter Desk'
+                      : authMode === 'register'
+                        ? (otpSent ? 'Verify OTP & Open Profile' : 'Send Verification OTP')
+                        : (otpSent ? 'Verify OTP & Reset Password' : 'Send Reset OTP')}
                 </button>
               </div>
+
+              {authMode === 'login' && (
+                <div style={{ textAlign: 'right', marginTop: '0.55rem' }}>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setAuthMode('forgot'); setError(''); setAuthInfo(''); setOtpSent(false); setOtp(''); }}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+              )}
+              {authMode === 'forgot' && (
+                <div style={{ textAlign: 'right', marginTop: '0.55rem' }}>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setAuthMode('login'); setError(''); setAuthInfo(''); setOtpSent(false); }}
+                  >
+                    Back to Sign In
+                  </button>
+                </div>
+              )}
             </form>
 
             {authMode === 'login' && (
@@ -941,8 +1071,8 @@ export default function App() {
               </div>
             </div>
             <div className="founder-links">
-              <a className="founder-link" href="mailto:shaikmusheer07@gmail.com">
-                ✉ shaikmusheer07@gmail.com
+              <a className="founder-link" href="mailto:intellicreditai.support@gmail.com">
+                ✉ intellicreditai.support@gmail.com
               </a>
               <a className="founder-link" href="https://www.linkedin.com/in/shaikmusheer" target="_blank" rel="noreferrer">
                 LinkedIn
@@ -1681,7 +1811,6 @@ export default function App() {
                 <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}>
                   <option value="LOAN_OFFICER">LOAN_OFFICER</option>
                   <option value="UNDERWRITER">UNDERWRITER</option>
-                  <option value="ADMIN">ADMIN</option>
                 </select>
               </div>
               <div className="btn-row">

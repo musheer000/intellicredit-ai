@@ -22,10 +22,27 @@ public class DataInitializer {
             UserRepository userRepository,
             PolicyDocumentRepository policyRepository,
             PolicyRagService policyRagService,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            @org.springframework.beans.factory.annotation.Value("${app.auth.admin-email:intellicreditai.support@gmail.com}") String adminEmail,
+            @org.springframework.beans.factory.annotation.Value("${app.auth.admin-password:}") String adminPassword) {
         return args -> {
+            String normalizedAdmin = adminEmail.trim().toLowerCase();
+            if (adminPassword != null && !adminPassword.isBlank()) {
+                User soleAdmin = userRepository.findByEmail(normalizedAdmin)
+                        .orElseGet(() -> new User("IntelliCredit Admin", normalizedAdmin, passwordEncoder.encode(adminPassword), Role.ADMIN));
+                soleAdmin.setRole(Role.ADMIN);
+                soleAdmin.setPasswordHash(passwordEncoder.encode(adminPassword));
+                soleAdmin.setEmailVerified(true);
+                userRepository.save(soleAdmin);
+            }
+            userRepository.findByEmail("admin@intellicredit.ai").ifPresent(legacyAdmin -> {
+                if (legacyAdmin.getRole() == Role.ADMIN) {
+                    legacyAdmin.setRole(Role.APPLICANT);
+                    userRepository.save(legacyAdmin);
+                }
+            });
+
             List<User> demoUsers = List.of(
-                    new User("System Admin", "admin@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.ADMIN),
                     new User("Priya Nair (Loan Officer)", "officer@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.LOAN_OFFICER),
                     new User("Marcus Vance (Underwriter)", "underwriter@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.UNDERWRITER),
                     new User("Alex Rivera (Applicant)", "applicant@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.APPLICANT)

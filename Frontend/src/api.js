@@ -31,7 +31,10 @@ async function request(path, { method = 'GET', body, token, extraHeaders = {}, t
 
 export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  sendRegisterOtp: (payload) => request('/auth/send-register-otp', { method: 'POST', body: payload, timeoutMs: 25000 }),
   register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
+  forgotPassword: (email) => request('/auth/forgot-password', { method: 'POST', body: { email }, timeoutMs: 25000 }),
+  resetPassword: (payload) => request('/auth/reset-password', { method: 'POST', body: payload, timeoutMs: 25000 }),
   refresh: (refreshToken) => request('/auth/refresh', { method: 'POST', body: { refreshToken } }),
   logout: (token, refreshToken) =>
     request('/auth/logout', { method: 'POST', body: { refreshToken }, token }),

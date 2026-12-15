@@ -2,9 +2,12 @@ package com.intellicredit.controller;
 
 import com.intellicredit.dto.AuthDtos.AuthResponse;
 import com.intellicredit.dto.AuthDtos.ChangePasswordRequest;
+import com.intellicredit.dto.AuthDtos.ForgotPasswordRequest;
 import com.intellicredit.dto.AuthDtos.LoginRequest;
 import com.intellicredit.dto.AuthDtos.RefreshRequest;
 import com.intellicredit.dto.AuthDtos.RegisterRequest;
+import com.intellicredit.dto.AuthDtos.ResetPasswordRequest;
+import com.intellicredit.dto.AuthDtos.SendOtpRequest;
 import com.intellicredit.service.AuthService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -23,10 +26,28 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @PostMapping("/send-register-otp")
+    public Map<String, String> sendRegisterOtp(@Valid @RequestBody SendOtpRequest request) {
+        authService.sendRegistrationOtp(request.email(), request.fullName());
+        return Map.of("status", "otp_sent");
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/forgot-password")
+    public Map<String, String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.sendForgotPasswordOtp(request.email());
+        return Map.of("status", "reset_otp_sent");
+    }
+
+    @PostMapping("/reset-password")
+    public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request);
+        return Map.of("status", "password_reset_success");
     }
 
     @PostMapping("/login")
