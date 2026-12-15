@@ -58,6 +58,9 @@ export const api = {
   getRiskSimulation: (id, token) => request(`/loans/${id}/risk-simulation`, { token }),
   getLoanMlIntelligence: (id, token) => request(`/loans/${id}/ml-intelligence`, { token }),
   getRbiKfs: (id, token) => request(`/loans/${id}/rbi-kfs`, { token }),
+  getCounterOffer: (id, token) => request(`/loans/${id}/counter-offer`, { token }),
+  previewCounterOffer: (payload, token) =>
+    request('/loans/counter-offer-preview', { method: 'POST', body: payload, token }),
   checkIndianCompliance: (payload, token) =>
     request('/loans/indian-compliance-check', { method: 'POST', body: payload, token }),
   previewMlIntelligence: (payload, token) =>

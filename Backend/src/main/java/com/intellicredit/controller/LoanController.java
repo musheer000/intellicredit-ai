@@ -7,6 +7,7 @@ import com.intellicredit.dto.LoanDtos.*;
 import com.intellicredit.security.SsrfGuard;
 import com.intellicredit.service.AmortizationEngine;
 import com.intellicredit.service.AutoUnderwritingService;
+import com.intellicredit.service.CounterOfferEngine;
 import com.intellicredit.service.ExpectedLossEngine;
 import com.intellicredit.service.IdempotencyService;
 import com.intellicredit.service.IndianBankingComplianceService;
@@ -34,6 +35,7 @@ public class LoanController {
     private final ResilientRiskGateway resilientRiskGateway;
     private final ResilientMlGateway resilientMlGateway;
     private final IndianBankingComplianceService indianComplianceService;
+    private final CounterOfferEngine counterOfferEngine;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -45,6 +47,7 @@ public class LoanController {
             ResilientRiskGateway resilientRiskGateway,
             ResilientMlGateway resilientMlGateway,
             IndianBankingComplianceService indianComplianceService,
+            CounterOfferEngine counterOfferEngine,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -54,6 +57,7 @@ public class LoanController {
         this.resilientRiskGateway = resilientRiskGateway;
         this.resilientMlGateway = resilientMlGateway;
         this.indianComplianceService = indianComplianceService;
+        this.counterOfferEngine = counterOfferEngine;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -210,6 +214,31 @@ public class LoanController {
     public IndianBankingComplianceService.RbiKfsReport getRbiKfs(@PathVariable Long id, Authentication auth) {
         LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
         return indianComplianceService.buildKfsReport(loan);
+    }
+
+    @GetMapping("/{id}/counter-offer")
+    public CounterOfferEngine.CounterOfferPlan getCounterOffer(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return counterOfferEngine.generatePlan(loan);
+    }
+
+    @PostMapping("/counter-offer-preview")
+    public CounterOfferEngine.CounterOfferPlan previewCounterOffer(@Valid @RequestBody CreateLoanRequest request) {
+        var sim = amortizationEngine.simulate(
+                request.requestedAmount(),
+                request.termMonths(),
+                request.annualIncome(),
+                request.creditScore(),
+                0.0
+        );
+        return counterOfferEngine.generatePlan(
+                0L,
+                request.requestedAmount(),
+                request.termMonths(),
+                request.annualIncome(),
+                sim.offeredApr().doubleValue(),
+                sim.stressedDtiPercent().doubleValue()
+        );
     }
 
     @PostMapping("/indian-compliance-check")

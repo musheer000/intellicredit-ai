@@ -46,6 +46,7 @@ export default function App() {
   const [riskSim, setRiskSim] = useState(null);
   const [mlIntel, setMlIntel] = useState(null);
   const [rbiKfs, setRbiKfs] = useState(null);
+  const [counterOffer, setCounterOffer] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [simulation, setSimulation] = useState(null);
   const [gqlSim, setGqlSim] = useState(null);
@@ -472,15 +473,18 @@ export default function App() {
     setRiskSim(null);
     setMlIntel(null);
     setRbiKfs(null);
+    setCounterOffer(null);
     try {
-      const [logs, ml, kfs] = await Promise.all([
+      const [logs, ml, kfs, co] = await Promise.all([
         api.getAuditLogs(loan.id, auth.token),
         api.getLoanMlIntelligence(loan.id, auth.token).catch(() => null),
         api.getRbiKfs(loan.id, auth.token).catch(() => null),
+        api.getCounterOffer(loan.id, auth.token).catch(() => null),
       ]);
       setAuditLogs(logs);
       setMlIntel(ml);
       setRbiKfs(kfs);
+      setCounterOffer(co);
       if (isStaff) {
         const sim = await api.getRiskSimulation(loan.id, auth.token);
         setRiskSim(sim);
@@ -488,6 +492,33 @@ export default function App() {
     } catch (err) {
       setError(err.message);
     }
+  };
+
+  const handleDownloadKfs = () => {
+    if (!selectedLoan) return;
+    const lines = [
+      `INTELLICREDIT AI — UNDERWRITING DOSSIER & RBI KEY FACT STATEMENT (KFS)`,
+      `Reference: #${selectedLoan.id} | Status: ${selectedLoan.status} | Date: ${new Date().toISOString()}`,
+      `Applicant: ${selectedLoan.applicantName} (${selectedLoan.applicantEmail})`,
+      `Purpose: ${selectedLoan.loanPurpose}`,
+      `Requested Principal: ${formatMoney(selectedLoan.requestedAmount)} | Tenure: ${selectedLoan.termMonths} months`,
+      `Credit Index: ${selectedLoan.intelliScore}/100 (${selectedLoan.riskGrade}) | APR: ${selectedLoan.recommendedApr}% | FOIR/DTI: ${selectedLoan.estimatedDtiPercent}%`,
+      ...(rbiKfs ? [
+        `--- RBI KFS (INR) ---`,
+        `CIBIL Band: ${rbiKfs.cibilBand} | PSL: ${rbiKfs.pslCategory}`,
+        `Principal (INR): ₹${Number(rbiKfs.principalInr).toLocaleString('en-IN')} | EMI: ₹${Number(rbiKfs.monthlyEmiInr).toLocaleString('en-IN')}/mo`,
+        `Processing Fee (1%): ₹${Number(rbiKfs.processingFeeInr).toLocaleString('en-IN')} | GST (18%): ₹${Number(rbiKfs.gstOnFeeInr).toLocaleString('en-IN')}`,
+        `Net Disbursal (INR): ₹${Number(rbiKfs.netDisbursalInr).toLocaleString('en-IN')}`,
+        `Cooling-Off Period: ${rbiKfs.coolingOffDays} days | Nodal Officer: ${rbiKfs.nodalGrievanceOfficer}`,
+      ] : []),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `intellicredit-kfs-loan-${selectedLoan.id}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleAskPolicy = async (e) => {
@@ -1103,6 +1134,7 @@ export default function App() {
             <div className="card-header">
               <h2>Underwriting Dossier — #{selectedLoan.id}</h2>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button className="secondary small" onClick={handleDownloadKfs}>Download KFS</button>
                 <button className="secondary small" onClick={() => window.print()}>Print Dossier</button>
                 <button className="ghost small" onClick={() => setSelectedLoan(null)}>Close</button>
               </div>
@@ -1236,6 +1268,41 @@ export default function App() {
                 </div>
                 <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: 'var(--muted)' }}>
                   Cooling-Off Period: <strong>{rbiKfs.coolingOffDays} days</strong> • Nodal Officer: {rbiKfs.nodalGrievanceOfficer}
+                </div>
+              </div>
+            )}
+            {counterOffer && Array.isArray(counterOffer.options) && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>Smart Counter-Offer &amp; Eligibility Optimizer</strong>
+                  <span className={`fraud-pill ${counterOffer.alreadyEligible ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                    {counterOffer.alreadyEligible ? `ELIGIBLE (FOIR ${counterOffer.currentFoirPercent}%)` : `RESTRUCTURE ADVISED (${counterOffer.currentFoirPercent}%)`}
+                  </span>
+                </div>
+                <div style={{ marginTop: '0.35rem', fontSize: '0.82rem', color: 'var(--muted)' }}>{counterOffer.summary}</div>
+                <div style={{ marginTop: '0.6rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.5rem' }}>
+                  {counterOffer.options.map((opt) => (
+                    <div key={opt.optionType} style={{ padding: '0.55rem 0.65rem', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '0.8rem' }}>
+                      <div style={{ fontWeight: 600 }}>{opt.title}</div>
+                      <div>Principal: <strong>{formatMoney(opt.suggestedAmountUsd)}</strong> • {opt.suggestedTermMonths}m</div>
+                      <div>EMI: <strong>{formatMoney(opt.estimatedEmiUsd)}/mo</strong> • FOIR <strong>{opt.resultingFoirPercent}%</strong></div>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        style={{ marginTop: '0.4rem' }}
+                        onClick={() => {
+                          setForm((f) => ({
+                            ...f,
+                            requestedAmount: String(Math.round(Number(opt.suggestedAmountUsd))),
+                            termMonths: String(opt.suggestedTermMonths),
+                          }));
+                          setNotice(`Applied "${opt.title}" to your Credit Application form.`);
+                        }}
+                      >
+                        Apply to Form
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
