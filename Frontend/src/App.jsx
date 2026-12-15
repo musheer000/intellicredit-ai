@@ -599,14 +599,57 @@ export default function App() {
               <span className="topbar-sub">Private Credit &amp; Underwriting Desk</span>
             </div>
           </div>
-          <button type="button" className="ghost small" onClick={toggleTheme}>
-            {theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
-          </button>
+          <div className="user-pill">
+            <button type="button" className="ghost small" onClick={toggleCurrency} title="Switch display currency (1 USD = ₹84)">
+              {currency === 'INR' ? '₹ INR' : '$ USD'}
+            </button>
+            <button type="button" className="ghost small" onClick={toggleTheme}>
+              {theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
+            </button>
+          </div>
         </header>
-        <main className="auth-shell">
-          <div className="card auth-card">
-            <h2 className="hero-headline no-border">crafted for the<br />creditworthy</h2>
-            <p className="hero-sub">Private credit intelligence &amp; automated underwriting desk.</p>
+        <main className="welcome-shell">
+          <section className="welcome-hero">
+            <span className="welcome-badge">
+              <span className="live-dot" />
+              Enterprise Credit Intelligence • Java 21 • Python ML • RBI KFS
+            </span>
+            <h2 className="welcome-title">crafted for the<br />creditworthy.</h2>
+            <p className="welcome-sub">
+              An institutional loan origination and credit intelligence platform unifying deterministic Java underwriting,
+              explainable Python machine learning, Basel III Monte Carlo risk modeling, and Indian RBI Key Fact Statement (KFS) compliance.
+            </p>
+            <div className="welcome-pillars">
+              <div className="welcome-pillar">
+                <div className="welcome-pillar-title">Polyglot ML &amp; Risk</div>
+                <div className="welcome-pillar-desc">
+                  Python FastAPI (<code>LogisticRegression</code> + <code>IsolationForest</code>) PD scoring, macro stress tests &amp; GraphQL Monte Carlo VaR.
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <div className="welcome-pillar-title">Indian RBI Standards</div>
+                <div className="welcome-pillar-desc">
+                  RBI KFS in <code>₹ INR</code> (18% GST, 3-day cooling-off), FOIR &le; 50%, CIBIL bands, PSL tagging &amp; Verhoeff Aadhaar KYC.
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <div className="welcome-pillar-title">Zero-Trust &amp; Streaming</div>
+                <div className="welcome-pillar-desc">
+                  JWT with Upstash Redis revocation, Aiven Kafka <code>SASL_SSL</code> events, RAG Policy Copilot &amp; 3-option Counter-Offer Optimizer.
+                </div>
+              </div>
+            </div>
+            <div className="welcome-roles">
+              <span className="role-chip">APPLICANT: Simulate &amp; Apply</span>
+              <span className="role-chip">LOAN OFFICER: Triage &amp; AI Brief</span>
+              <span className="role-chip">UNDERWRITER: ML, KFS &amp; STP</span>
+              <span className="role-chip">ADMIN: Portfolio &amp; Telemetry</span>
+            </div>
+          </section>
+
+          <div className="card auth-card" style={{ width: '100%', maxWidth: '100%' }}>
+            <h3 style={{ marginTop: 0, marginBottom: '0.25rem', fontSize: '1.2rem' }}>Enter the Credit Desk</h3>
+            <p className="hero-sub" style={{ marginBottom: '1rem' }}>Sign in with your account or try any of the 4 live banking roles below.</p>
             <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
               <button
                 type="button"
@@ -763,6 +806,23 @@ export default function App() {
             <button className="ghost small" onClick={() => setNotice('')}>Dismiss</button>
           </div>
         )}
+
+        <section className="card" style={{ marginBottom: '1rem', padding: '1rem 1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div>
+              <div style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+                Welcome back, {auth.fullName}
+              </div>
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                {auth.role === 'APPLICANT' && 'Simulate EMI & Python ML risk, ask the Credit Policy Copilot, or submit a new loan facility.'}
+                {auth.role === 'LOAN_OFFICER' && 'Review incoming facilities, assign officers, and generate AI executive underwriting briefs.'}
+                {auth.role === 'UNDERWRITER' && 'Inspect dossiers for Basel III VaR, Python ML macro stress tests, RBI KFS, and STP Auto-Underwrite.'}
+                {auth.role === 'ADMIN' && 'Monitor live portfolio KPIs, GraphQL Kafka risk events, JVM telemetry, and policy governance.'}
+              </div>
+            </div>
+            <span className="role-chip">{currency === 'INR' ? 'Display: ₹ INR' : 'Display: $ USD'}</span>
+          </div>
+        </section>
 
         {isStaff && summary && (
           <section className="kpi-grid">
