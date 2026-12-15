@@ -716,6 +716,101 @@ tbody tr:hover {
   margin-top: 0.15rem;
 }
 
+.compare-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  animation: fadeSlideUp 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+}
+
+.compare-col {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.compare-col.highlight {
+  border-color: rgba(230, 195, 106, 0.45);
+  background: var(--gold-dim);
+}
+
+.founder-footer {
+  max-width: 1200px;
+  margin: 0 auto 2.5rem;
+  padding: 0 1.5rem;
+  animation: fadeSlideUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.42s both;
+}
+
+.founder-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1.5rem 1.75rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.founder-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.founder-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: border-color 0.2s ease, transform 0.2s ease, color 0.2s ease;
+}
+
+.founder-link:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+  transform: translateY(-1px);
+}
+
+:root[data-theme='light'] .compare-card,
+:root[data-theme='light'] .compare-col,
+:root[data-theme='light'] .founder-card {
+  background: #ffffff;
+  border-color: #d1d5db;
+}
+
+:root[data-theme='light'] .compare-col.highlight {
+  background: #f8f9fa;
+  border-color: #000000;
+}
+
+:root[data-theme='light'] .founder-link {
+  border-color: #111827;
+  color: #000000;
+}
+
+@media (max-width: 680px) {
+  .compare-grid { grid-template-columns: 1fr; }
+}
+
 .feedback-section {
   max-width: 1200px;
   margin: 0 auto 3rem;

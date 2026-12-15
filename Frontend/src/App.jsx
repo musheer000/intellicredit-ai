@@ -625,9 +625,6 @@ export default function App() {
             </div>
           </div>
           <div className="user-pill">
-            <button type="button" className="ghost small" onClick={toggleCurrency} title="Switch display currency (1 USD = ₹84)">
-              {currency === 'INR' ? '₹ INR' : '$ USD'}
-            </button>
             <button type="button" className="ghost small" onClick={toggleTheme}>
               {theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
             </button>
@@ -637,56 +634,101 @@ export default function App() {
           <section className="welcome-hero">
             <span className="welcome-badge">
               <span className="live-dot" />
-              Institutional Credit &amp; RBI Compliance Platform
+              Next-Generation Intelligent Lending Desk
             </span>
             <h2 className="welcome-title">crafted for the<br />creditworthy.</h2>
             <p className="welcome-sub">
-              An enterprise loan origination and risk intelligence desk combining Java 21 workflows, explainable Python ML scoring,
-              Basel III Monte Carlo capital analytics, and Indian RBI Key Fact Statement (KFS) compliance.
+              Experience transparent, real-time credit decisions in seconds instead of weeks. Know your exact eligibility,
+              monthly affordability, regulatory protections, and tailored restructuring options before you commit.
             </p>
+            <div className="btn-row" style={{ marginTop: 0 }}>
+              <button
+                type="button"
+                className="gold"
+                onClick={() => {
+                  setAuthMode('login');
+                  setError('');
+                  document.getElementById('auth-desk-card')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                Sign In to Desk
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setAuthMode('register');
+                  setError('');
+                  document.getElementById('auth-desk-card')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                Create Free Account
+              </button>
+            </div>
             <div className="welcome-stats">
               <div className="welcome-stat">
-                <div className="welcome-stat-val">Java + Python</div>
-                <div className="welcome-stat-lbl">Resilient Polyglot ML</div>
+                <div className="welcome-stat-val">&lt; 15 sec</div>
+                <div className="welcome-stat-lbl">Instant Risk Assessment</div>
               </div>
               <div className="welcome-stat">
-                <div className="welcome-stat-val">Basel III</div>
-                <div className="welcome-stat-lbl">Monte Carlo VaR &amp; ECL</div>
+                <div className="welcome-stat-val">100% Clear</div>
+                <div className="welcome-stat-lbl">Zero Hidden Charges</div>
               </div>
               <div className="welcome-stat">
-                <div className="welcome-stat-val">RBI KFS</div>
-                <div className="welcome-stat-lbl">FOIR, PSL &amp; Verhoeff KYC</div>
+                <div className="welcome-stat-val">3 Options</div>
+                <div className="welcome-stat-lbl">Smart Counter-Offers</div>
               </div>
               <div className="welcome-stat">
-                <div className="welcome-stat-val">Kafka + Redis</div>
-                <div className="welcome-stat-lbl">Real-Time &amp; Zero-Trust</div>
+                <div className="welcome-stat-val">4 Desks</div>
+                <div className="welcome-stat-lbl">Unified Live Workflow</div>
               </div>
             </div>
             <div className="welcome-pillars">
               <div className="welcome-pillar">
-                <div className="welcome-pillar-title">1. Originate &amp; Simulate</div>
+                <div className="welcome-pillar-title">Why It Is Useful</div>
                 <div className="welcome-pillar-desc">
-                  EMI stress tests, GraphQL Monte Carlo, Python PD predictions &amp; RAG Policy Copilot.
+                  Simulate EMIs, rate-hike resilience, and default risk upfront so borrowers and lenders agree with complete confidence.
                 </div>
               </div>
               <div className="welcome-pillar">
-                <div className="welcome-pillar-title">2. Underwrite &amp; Restructure</div>
+                <div className="welcome-pillar-title">Unique Advantages</div>
                 <div className="welcome-pillar-desc">
-                  AI briefs, 3-scenario macro stress testing, STP approval &amp; 3-option Counter-Offer Optimizer.
+                  Never a blind decline — get clear score drivers, 3 macro stress scenarios, and instant restructuring paths.
                 </div>
               </div>
               <div className="welcome-pillar">
-                <div className="welcome-pillar-title">3. Comply &amp; Audit</div>
+                <div className="welcome-pillar-title">Regulatory Trust</div>
                 <div className="welcome-pillar-desc">
-                  Downloadable <code>₹ INR</code> RBI KFS (18% GST), immutable audit ledger &amp; portfolio telemetry.
+                  Built-in Key Fact Statement (KFS), Priority Sector tagging, 3-day cooling-off protection, and tamper-proof audit logs.
+                </div>
+              </div>
+            </div>
+            <div className="compare-card">
+              <strong style={{ fontSize: '0.88rem' }}>Why Choose IntelliCredit Over Legacy Lending?</strong>
+              <div className="compare-grid">
+                <div className="compare-col">
+                  <div style={{ fontWeight: 700, marginBottom: '0.25rem', color: 'var(--muted)' }}>Traditional Banking</div>
+                  <div>• Days or weeks for approval</div>
+                  <div>• Opaque fees &amp; fine print</div>
+                  <div>• Flat rejection with no guidance</div>
+                  <div>• Disconnected manual paperwork</div>
+                </div>
+                <div className="compare-col highlight">
+                  <div style={{ fontWeight: 700, marginBottom: '0.25rem', color: 'var(--gold)' }}>IntelliCredit Experience</div>
+                  <div>• Real-time scoring &amp; instant brief</div>
+                  <div>• Full KFS disclosure before signing</div>
+                  <div>• 3 tailored Counter-Offer options</div>
+                  <div>• Live 4-role desk &amp; policy copilot</div>
                 </div>
               </div>
             </div>
           </section>
 
-          <div className="card auth-card" style={{ width: '100%', maxWidth: '100%' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '0.25rem', fontSize: '1.2rem' }}>Enter the Credit Desk</h3>
-            <p className="hero-sub" style={{ marginBottom: '1rem' }}>Sign in with your account or test any of the 4 live banking roles below.</p>
+          <div id="auth-desk-card" className="card auth-card" style={{ width: '100%', maxWidth: '100%' }}>
+            <h3 style={{ marginTop: 0, marginBottom: '0.25rem', fontSize: '1.2rem' }}>
+              {authMode === 'login' ? 'Sign In to Your Desk' : 'Create Your Account'}
+            </h3>
+            <p className="hero-sub" style={{ marginBottom: '1rem' }}>Choose Sign In or Create Account below — or test any role with 1 click.</p>
             <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
               <button
                 type="button"
@@ -852,6 +894,28 @@ export default function App() {
             </div>
           </div>
         </section>
+        <footer className="founder-footer">
+          <div className="founder-card">
+            <div>
+              <div className="kpi-label" style={{ marginBottom: '0.25rem' }}>About Us &amp; Founder</div>
+              <div style={{ fontSize: '1.05rem', fontWeight: 700 }}>Shaik Musheer — Founder, IntelliCredit AI</div>
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)', maxWidth: '62ch', marginTop: '0.25rem' }}>
+                Built to make institutional-grade credit evaluation transparent, fair, and instant for borrowers, underwriters, and modern financial teams.
+              </div>
+            </div>
+            <div className="founder-links">
+              <a className="founder-link" href="mailto:shaikmusheer07@gmail.com">
+                ✉ shaikmusheer07@gmail.com
+              </a>
+              <a className="founder-link" href="https://www.linkedin.com/in/shaikmusheer" target="_blank" rel="noreferrer">
+                LinkedIn
+              </a>
+              <a className="founder-link" href="https://github.com/musheer000/intellicredit-ai" target="_blank" rel="noreferrer">
+                GitHub
+              </a>
+            </div>
+          </div>
+        </footer>
       </>
     );
   }
