@@ -29,6 +29,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busySubmit, setBusySubmit] = useState(false);
+  const [busyPolicy, setBusyPolicy] = useState(false);
 
   const [loans, setLoans] = useState([]);
   const [page, setPage] = useState(0);
@@ -298,7 +300,7 @@ export default function App() {
     setError('');
     setNotice('');
     if (!loanValidation.valid) return;
-    setBusy(true);
+    setBusySubmit(true);
     try {
       const idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
       const created = await api.createLoan(
@@ -318,7 +320,7 @@ export default function App() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setBusy(false);
+      setBusySubmit(false);
     }
   };
 
@@ -524,53 +526,14 @@ export default function App() {
   const handleAskPolicy = async (e) => {
     e.preventDefault();
     setError('');
-    setBusy(true);
-    setPolicyAnswer({ answer: '', sourceReferences: [], provider: 'ollama-rag-stream' });
+    setBusyPolicy(true);
     try {
-      const res = await fetch('/api/ai/policies/ask/stream', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${auth.token}`,
-        },
-        body: JSON.stringify({ question: policyQuestion }),
-      });
-      if (!res.ok || !res.body) {
-        throw new Error(`Policy stream failed (${res.status})`);
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-        for (const evtText of events) {
-          const lines = evtText.split('\n');
-          const eventName = (lines.find((l) => l.startsWith('event:')) || '').slice(6).trim();
-          const dataLines = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5));
-          const data = dataLines.join('\n');
-          if (eventName === 'sources') {
-            try {
-              const parsed = JSON.parse(data.trim());
-              setPolicyAnswer((prev) => ({ ...(prev || {}), sourceReferences: parsed, provider: 'ollama-rag-stream' }));
-            } catch {
-              // ignore parse error
-            }
-          } else if (eventName === 'token') {
-            setPolicyAnswer((prev) => ({
-              ...(prev || { sourceReferences: [], provider: 'ollama-rag-stream' }),
-              answer: ((prev?.answer) || '') + data,
-            }));
-          }
-        }
-      }
+      const ans = await api.askPolicy(policyQuestion, auth.token);
+      setPolicyAnswer(ans);
     } catch (err) {
       setError(err.message);
     } finally {
-      setBusy(false);
+      setBusyPolicy(false);
     }
   };
 
@@ -923,7 +886,7 @@ export default function App() {
 
               {loanValidation.valid && (
                 <div className="preview-bar">
-                  Instant Eligibility Preview: Est. EMI <strong>${loanValidation.estMonthly.toFixed(2)}/mo</strong> • Debt-to-Income{' '}
+                  Instant Eligibility Preview: Est. EMI <strong>{formatMoney(loanValidation.estMonthly.toFixed(2))}/mo</strong> • Debt-to-Income{' '}
                   <strong>{loanValidation.estDti.toFixed(1)}%</strong>
                 </div>
               )}
@@ -932,10 +895,10 @@ export default function App() {
               <input type="file" accept=".txt,.csv,.md,.json" onChange={handleDocumentUpload} style={{ marginBottom: '0.5rem' }} />
               <textarea rows="3" value={form.documentText} onChange={(e) => setForm({ ...form, documentText: e.target.value })} />
               <div className="btn-row">
-                <button type="submit" className="gold" disabled={busy || !loanValidation.valid}>
-                  {busy ? 'Submitting...' : 'Submit Application'}
+                <button type="submit" className="gold" disabled={busySubmit || !loanValidation.valid}>
+                  {busySubmit ? 'Submitting...' : 'Submit Application'}
                 </button>
-                <button type="button" className="secondary" disabled={busy || !loanValidation.valid} onClick={handleSimulateLoan}>
+                <button type="button" className="secondary" disabled={busySubmit || !loanValidation.valid} onClick={handleSimulateLoan}>
                   Simulate Schedule &amp; Stress Test
                 </button>
               </div>
@@ -999,7 +962,7 @@ export default function App() {
               <label>Ask internal credit, DTI, or KYC policy guidelines</label>
               <textarea rows="3" value={policyQuestion} onChange={(e) => setPolicyQuestion(e.target.value)} required />
               <div className="btn-row">
-                <button type="submit" disabled={busy}>{busy ? 'Generating...' : 'Ask Copilot'}</button>
+                <button type="submit" disabled={busyPolicy}>{busyPolicy ? 'Generating...' : 'Ask Copilot'}</button>
               </div>
             </form>
             {policyAnswer && (
