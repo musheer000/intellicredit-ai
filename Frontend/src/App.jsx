@@ -134,6 +134,12 @@ export default function App() {
   const [newPolicy, setNewPolicy] = useState({ title: '', sourceReference: '', content: '' });
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
+  const [profileData, setProfileData] = useState(null);
+  const [profileForm, setProfileForm] = useState({ fullName: '', phoneNumber: '', city: '', employmentType: 'Salaried', panNumber: '' });
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [preScanResult, setPreScanResult] = useState(null);
+  const [preScanBusy, setPreScanBusy] = useState(false);
+  const [liveRates, setLiveRates] = useState(null);
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
@@ -1480,6 +1486,28 @@ export default function App() {
         <button type="button" className={`desk-tab ${activeTab === 'aihub' ? 'active' : ''}`} onClick={() => setActiveTab('aihub')}>
           AI &amp; ML Hub
         </button>
+        <button
+          type="button"
+          className={`desk-tab ${activeTab === 'profile' ? 'active' : ''}`}
+          onClick={async () => {
+            setActiveTab('profile');
+            if (!profileData && auth?.token) {
+              try {
+                const p = await api.getMyProfile(auth.token);
+                setProfileData(p);
+                setProfileForm({
+                  fullName: p.fullName || '',
+                  phoneNumber: p.phoneNumber || '',
+                  city: p.city || '',
+                  employmentType: p.employmentType || 'Salaried',
+                  panNumber: p.panNumber || '',
+                });
+              } catch { /* ignore */ }
+            }
+          }}
+        >
+          Profile &amp; Security
+        </button>
         {isStaff && (
           <button type="button" className={`desk-tab ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
             Portfolio &amp; Live Risk
@@ -1552,7 +1580,27 @@ export default function App() {
                 {auth.role === 'ADMIN' && 'Monitor live portfolio KPIs, GraphQL Kafka risk events, JVM telemetry, and policy governance.'}
               </div>
             </div>
-            <span className="role-chip">{currency === 'INR' ? 'Display: ₹ INR' : 'Display: $ USD'}</span>
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className={`fraud-pill ${sseConnected ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                {sseConnected ? '● Real-Time Stream Live' : '○ Live Sync Ready'}
+              </span>
+              {liveRates?.rates?.USD_INR && (
+                <span className="role-chip">Live FX: 1 USD = ₹{Number(liveRates.rates.USD_INR).toFixed(2)}</span>
+              )}
+              <button
+                type="button"
+                className="ghost small"
+                onClick={async () => {
+                  try {
+                    const r = await api.getMarketRates();
+                    setLiveRates(r);
+                    setNotice('Real-time market benchmark rates refreshed.');
+                  } catch { /* ignore */ }
+                }}
+              >
+                ↻ Market Rates
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1622,7 +1670,39 @@ export default function App() {
         <div className="grid-2" style={{ gridTemplateColumns: '1fr' }}>
           {activeTab === 'apply' && (
           <section className="card">
-            <h2>Credit Application</h2>
+            <div className="card-header">
+              <h2 style={{ margin: 0 }}>Credit Application</h2>
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {[
+                  { label: 'Working Capital', purpose: 'Working Capital & Inventory Expansion', amt: '45000', term: '36', inc: '125000', score: '755' },
+                  { label: 'Equipment / CNC', purpose: 'SME Equipment & CNC Upgrade', amt: '65000', term: '48', inc: '150000', score: '765' },
+                  { label: 'Home / Mortgage', purpose: 'Residential Home Mortgage', amt: '180000', term: '240', inc: '140000', score: '780' },
+                  { label: 'Personal', purpose: 'Personal Consolidation Loan', amt: '15000', term: '24', inc: '72000', score: '720' },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => {
+                      setForm((f) => ({
+                        ...f,
+                        loanPurpose: preset.purpose,
+                        requestedAmount: preset.amt,
+                        termMonths: preset.term,
+                        annualIncome: preset.inc,
+                        creditScore: preset.score,
+                      }));
+                      setNotice(`Loaded "${preset.label}" template — customize any field before submitting.`);
+                    }}
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: '0.75rem' }}>
+              How it works: <strong>1. Apply &amp; AI Pre-Scan</strong> → <strong>2. Loan Officer Spreading &amp; Doc Check</strong> → <strong>3. Independent Underwriter Sanction</strong> → <strong>4. Download RBI KFS</strong>.
+            </div>
             <form onSubmit={handleCreateLoan} noValidate>
               <label>Loan Purpose</label>
               <input
@@ -1695,8 +1775,38 @@ export default function App() {
                 <button type="button" className="secondary" disabled={busySubmit || !loanValidation.valid} onClick={handleSimulateLoan}>
                   Simulate Schedule &amp; Stress Test
                 </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={preScanBusy || !form.documentText.trim()}
+                  onClick={async () => {
+                    setPreScanBusy(true);
+                    try {
+                      const res = await api.analyzeStatement(form.documentText, auth.token);
+                      setPreScanResult(res);
+                      setNotice('AI Statement Pre-Scan completed.');
+                    } catch (err) {
+                      setError(err.message);
+                    } finally {
+                      setPreScanBusy(false);
+                    }
+                  }}
+                >
+                  {preScanBusy ? 'Scanning...' : 'AI Pre-Scan Statement'}
+                </button>
               </div>
             </form>
+            {preScanResult && (
+              <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>AI Statement Pre-Scan (Before Submit)</strong>
+                  <span className={`fraud-pill ${preScanResult.fraudVerdict || 'CLEAR'}`}>{preScanResult.fraudVerdict || 'CLEAR'}</span>
+                </div>
+                <div style={{ marginTop: '0.4rem', fontSize: '0.83rem' }}>
+                  {preScanResult.summary || preScanResult.narrative || JSON.stringify(preScanResult)}
+                </div>
+              </div>
+            )}
             {!isStaff && (
               <div className="ai-box" style={{ marginTop: '0.85rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -2965,6 +3075,118 @@ export default function App() {
                 {feedbackList.length === 0 && (
                   <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>No reviews yet.</div>
                 )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'profile' && (
+          <div className="grid-2">
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>My Profile Card</h2>
+                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                  <span className="role-chip">{profileData?.role || auth.role}</span>
+                  <span className="fraud-pill CLEAR">{profileData?.emailVerified !== false ? 'OTP VERIFIED' : 'UNVERIFIED'}</span>
+                </div>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setProfileBusy(true);
+                  try {
+                    const updated = await api.updateMyProfile(profileForm, auth.token);
+                    setProfileData(updated);
+                    setNotice('Profile details saved securely.');
+                  } catch (err) {
+                    setError(err.message);
+                  } finally {
+                    setProfileBusy(false);
+                  }
+                }}
+              >
+                <div className="form-row-2">
+                  <div>
+                    <label>Full Name</label>
+                    <input value={profileForm.fullName} onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })} required minLength={2} />
+                  </div>
+                  <div>
+                    <label>Verified Email</label>
+                    <input value={profileData?.email || auth.email} disabled />
+                  </div>
+                </div>
+                <div className="form-row-2">
+                  <div>
+                    <label>Phone Number</label>
+                    <input value={profileForm.phoneNumber} onChange={(e) => setProfileForm({ ...profileForm, phoneNumber: e.target.value })} placeholder="10-digit mobile" />
+                  </div>
+                  <div>
+                    <label>City</label>
+                    <input value={profileForm.city} onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })} placeholder="City" />
+                  </div>
+                </div>
+                <div className="form-row-2">
+                  <div>
+                    <label>Employment Type</label>
+                    <select value={profileForm.employmentType} onChange={(e) => setProfileForm({ ...profileForm, employmentType: e.target.value })}>
+                      <option value="Salaried">Salaried</option>
+                      <option value="Self-Employed">Self-Employed</option>
+                      <option value="Business Owner / MSME">Business Owner / MSME</option>
+                      <option value="Professional">Professional</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>PAN / Tax ID</label>
+                    <input value={profileForm.panNumber} onChange={(e) => setProfileForm({ ...profileForm, panNumber: e.target.value.toUpperCase() })} placeholder="ABCDE1234F" maxLength={16} />
+                  </div>
+                </div>
+                <div className="btn-row">
+                  <button type="submit" className="gold" disabled={profileBusy}>
+                    {profileBusy ? 'Saving...' : 'Save Profile'}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>Security, Privacy &amp; Data Service</h2>
+                <span className="fraud-pill CLEAR">TLS + JWT + OTP</span>
+              </div>
+              <div className="ai-box" style={{ marginTop: 0 }}>
+                <div style={{ fontSize: '0.85rem', display: 'grid', gap: '0.45rem' }}>
+                  <div><strong>Account Status:</strong> {profileData?.approvalStatus || 'APPROVED'}</div>
+                  <div><strong>Email OTP Verification:</strong> {profileData?.emailVerified !== false ? 'Verified via Gmail Security Relay' : 'Pending'}</div>
+                  <div><strong>Session Security:</strong> Stateless HS256 JWT + Redis Refresh Token &amp; Brute-Force Lockout</div>
+                  <div><strong>Data Access Scope:</strong> Strict RBAC ({auth.role}) — You only see your own applications &amp; audit logs</div>
+                  {profileData?.createdAt && <div><strong>Member Since:</strong> {new Date(profileData.createdAt).toLocaleDateString()}</div>}
+                </div>
+              </div>
+              <div className="btn-row" style={{ marginTop: '0.9rem' }}>
+                <button type="button" className="secondary" onClick={() => setPwModalOpen(true)}>
+                  Change Password
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    const exportObj = {
+                      exportedAt: new Date().toISOString(),
+                      profile: profileData || { fullName: auth.fullName, email: auth.email, role: auth.role },
+                      applications: loans,
+                    };
+                    const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `intellicredit-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    setNotice('Downloaded your personal credit & profile data archive (.json).');
+                  }}
+                >
+                  Download My Credit Data (.json)
+                </button>
               </div>
             </section>
           </div>

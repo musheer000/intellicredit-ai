@@ -348,4 +348,55 @@ public class AuthService {
             log.debug("Redis clear failed attempts skipped: {}", ex.getMessage());
         }
     }
+
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> getProfile(String email) {
+        User user = userRepository.findByEmail(email.trim().toLowerCase())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        return toProfileMap(user);
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> updateProfile(String email, java.util.Map<String, String> updates) {
+        User user = userRepository.findByEmail(email.trim().toLowerCase())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (updates.containsKey("fullName") && updates.get("fullName") != null && !updates.get("fullName").isBlank()) {
+            user.setFullName(updates.get("fullName").trim());
+        }
+        if (updates.containsKey("phoneNumber")) {
+            String phone = updates.get("phoneNumber");
+            user.setPhoneNumber(phone != null && !phone.isBlank() ? phone.trim() : null);
+        }
+        if (updates.containsKey("city")) {
+            String city = updates.get("city");
+            user.setCity(city != null && !city.isBlank() ? city.trim() : null);
+        }
+        if (updates.containsKey("employmentType")) {
+            String emp = updates.get("employmentType");
+            user.setEmploymentType(emp != null && !emp.isBlank() ? emp.trim() : null);
+        }
+        if (updates.containsKey("panNumber")) {
+            String pan = updates.get("panNumber");
+            user.setPanNumber(pan != null && !pan.isBlank() ? pan.trim().toUpperCase() : null);
+        }
+        user = userRepository.save(user);
+        return toProfileMap(user);
+    }
+
+    private java.util.Map<String, Object> toProfileMap(User user) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("id", user.getId());
+        m.put("fullName", user.getFullName());
+        m.put("email", user.getEmail());
+        m.put("role", user.getRole().name());
+        m.put("phoneNumber", user.getPhoneNumber() != null ? user.getPhoneNumber() : "");
+        m.put("city", user.getCity() != null ? user.getCity() : "");
+        m.put("employmentType", user.getEmploymentType() != null ? user.getEmploymentType() : "");
+        m.put("panNumber", user.getPanNumber() != null ? user.getPanNumber() : "");
+        m.put("employeeId", user.getEmployeeId() != null ? user.getEmployeeId() : "");
+        m.put("emailVerified", user.isEmailVerified());
+        m.put("approvalStatus", user.getApprovalStatus());
+        m.put("createdAt", user.getCreatedAt().toString());
+        return m;
+    }
 }

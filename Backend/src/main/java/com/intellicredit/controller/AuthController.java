@@ -95,4 +95,22 @@ public class AuthController {
         authService.changePassword(auth.getName(), request);
         return Map.of("status", "password_updated");
     }
+
+    @GetMapping("/me")
+    public Map<String, Object> getMyProfile(Authentication auth) {
+        if (auth == null) {
+            throw new IllegalArgumentException("Authentication required");
+        }
+        return authService.getProfile(auth.getName());
+    }
+
+    @PatchMapping("/me")
+    public Map<String, Object> updateMyProfile(
+            @RequestBody Map<String, String> updates,
+            Authentication auth) {
+        if (auth == null) {
+            throw new IllegalArgumentException("Authentication required");
+        }
+        return authService.updateProfile(auth.getName(), updates);
+    }
 }

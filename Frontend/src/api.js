@@ -43,6 +43,9 @@ export const api = {
     request('/auth/logout', { method: 'POST', body: { refreshToken }, token }),
   changePassword: (currentPassword, newPassword, token) =>
     request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword }, token }),
+  getMyProfile: (token) => request('/auth/me', { token }),
+  updateMyProfile: (payload, token) =>
+    request('/auth/me', { method: 'PATCH', body: payload, token }),
   createLoan: (payload, token, idempotencyKey) =>
     request('/loans', {
       method: 'POST',
