@@ -5,6 +5,102 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STRONG_PW_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,100}$/;
 const USD_TO_INR = 84;
 
+const ROLE_CATALOGUE = {
+  APPLICANT: {
+    label: 'Applicant',
+    tagline: 'Check eligibility, simulate EMIs, and track every underwriting stage transparently.',
+    solves: 'Eliminates opaque loan rejections by showing FOIR/DTI limits, ML risk drivers, Prepayment savings, and RBI KFS disclosures before you commit.',
+    howToUse: [
+      '1. Pick a 1-click Loan Preset (or enter custom Amount, Tenure, Income & Credit Score) in Apply & Simulate.',
+      '2. Click "AI Pre-Scan Statement" and "Simulate Schedule" to check stress-tested DTI and ML grade before submitting.',
+      '3. Submit your application and track its 4-stage progress (Submitted -> Loan Officer -> Underwriter -> KFS) in My Applications.',
+      '4. If a Loan Officer requests documents (DOCUMENT_VERIFICATION), upload GST-3B/ITR/KYC notes right inside your Dossier.',
+    ],
+    dos: [
+      'Verify your Document Readiness Checklist (PAN/KYC, 6-mo Bank Statement, GST/ITR) before submitting.',
+      'Keep estimated FOIR/DTI below 43% for smooth stress-test clearance.',
+      'Download your RBI Key Fact Statement (KFS) and Credit Data JSON from Profile & Security.',
+    ],
+    donts: [
+      'Do not inflate stated income vs. bank credits or GST filings — Risk Shield flags mismatches automatically.',
+      'Do not submit duplicate applications while an active review is in progress.',
+      'Do not share your 6-digit Email OTP or JWT session with anyone.',
+    ],
+    example: 'Example: Request $45,000 for 36 months (Working Capital) with $120,000 annual income & 765 score -> Instant preview shows ~14.1% stressed DTI, AAA Risk Grade (89/100), and $1,348 interest saved with $300/mo prepayment.',
+    ctaLabel: 'Use Applicant Portal',
+    portal: 'applicant',
+  },
+  LOAN_OFFICER: {
+    label: 'Loan Officer',
+    tagline: 'Standardize financial spreading, reconcile GST-Bank-ITR, and draft auditable Credit Memos.',
+    solves: 'Cuts manual appraisal time from days to minutes by automating DSCR, ICR, TOL/TNW, circular-trading detection, collateral haircuts, and CERSAI/Title checks.',
+    howToUse: [
+      '1. Open Underwriting Desk and click "Assign" on a submitted facility, then open its "Dossier".',
+      '2. Enter EBITDA, Debt Service, GST Turnover, Bank Credits, ITR Income, Collateral Value, and DPD in the Credit Appraisal panel.',
+      '3. Click "Recompute Spreading & Generate Credit Memo" to verify DSCR (>=1.25x), Earnings Quality, LTV, and SMA status.',
+      '4. Click "Request Docs" if statements are missing, or "Forward to Underwriter" once the Credit Appraisal Memo (CAM) is ready.',
+    ],
+    dos: [
+      'Always cross-check GST Turnover vs. Bank Credits vs. ITR to catch >15% divergence early.',
+      'Verify CERSAI registration and clear property title before forwarding secured deals.',
+      'Document every policy exception or covenant clearly in the editable Credit Memo.',
+    ],
+    donts: [
+      'Do not attempt final Approve/Decline — Maker-Checker rules restrict final sanction strictly to Underwriters/Admin.',
+      'Do not ignore SMA-1/SMA-2 (31-90 DPD) early warning signals or unperfected liens.',
+      'Do not forward incomplete files without requesting missing KYC/bank statements first.',
+    ],
+    example: 'Example: Enter EBITDA $52,000, Debt Service $14,640, GST $184k vs. Bank $180.5k vs. ITR $182k, Industrial Property $75k -> Engine outputs DSCR 3.47x, ICR 18.57x, RECONCILED_CLEAN (1.9% variance), IC-1 (PRIME), and a ready-to-edit CAM.',
+    ctaLabel: 'Open Loan Officer Portal',
+    portal: 'staff',
+  },
+  UNDERWRITER: {
+    label: 'Underwriter',
+    tagline: 'Run Standard Policy Gates or Deep-Dive Commercial Stress Tests and issue final sanctions.',
+    solves: 'Prevents black-box lending by combining Python ML ensemble PDs, 3-scenario DSCR/rate shocks, Basel III ECL/RAROC, and Credit Committee escalation rules.',
+    howToUse: [
+      '1. Open Underwriting Desk -> Dossier on any UNDER_REVIEW loan forwarded by a Loan Officer.',
+      '2. In Underwriter Decision Studio, choose "Standard Review (Core)" for routine files or "Deep-Dive Commercial (Advanced)" for complex deals.',
+      '3. Inspect Policy Gates (KYC, Bureau >=680, FOIR <=50%, LTV <=85%, DSCR >=1.25x), Risk-Based APR, and 3-Scenario Stress Matrix.',
+      '4. Click "Use Draft as Decision Note", then execute final "Approve", "Decline", or "Auto-Decide" (or escalate >$250k to Committee).',
+    ],
+    dos: [
+      'Use Deep-Dive mode for MSME/Commercial loans to verify -20%/-30% revenue shock resilience.',
+      'Verify Credit Committee escalation whenever exposure exceeds $250,000 or >=2 policy deviations exist.',
+      'Record clear, defensible rationale in the Decision Note for immutable audit trails.',
+    ],
+    donts: [
+      'Do not rely on AI recommendations without reviewing Policy Gates and Forensic Anomaly signals.',
+      'Do not approve loans with HIGH_FRAUD_RISK or unverified GST-Bank-ITR mismatches without justification.',
+      'Do not bypass Risk-Based Pricing (Cost of Funds + EL Spread + Capital Charge + Margin).',
+    ],
+    example: 'Example: On Loan #90002 ($45,000), Deep-Dive checks 6 Policy Gates (all PASS), Python ML Ensemble PD, 3 stress scenarios, RAROC, and generates an auditable Decision Note ready for final Approve.',
+    ctaLabel: 'Open Underwriter Portal',
+    portal: 'staff',
+  },
+  ADMIN: {
+    label: 'Administrator',
+    tagline: 'Govern staff onboarding, RBAC security, JVM/Microservice telemetry, and platform hygiene.',
+    solves: 'Maintains strict Maker-Checker governance by gating staff access, removing inactive/bad accounts, and monitoring live Java/Python/GraphQL health.',
+    howToUse: [
+      '1. Open Admin & Telemetry to review Pending Staff Approvals (Loan Officers & Underwriters).',
+      '2. Approve legitimate staff or Reject/Remove unauthorized or inactive accounts.',
+      '3. Monitor JVM Memory, Uptime, Risk GraphQL status, and Audit/Loan metrics.',
+    ],
+    dos: [
+      'Verify Employee IDs before approving Loan Officer or Underwriter accounts.',
+      'Review reactivation requests sent to intellicreditai.support@gmail.com before restoring access.',
+    ],
+    donts: [
+      'Do not run Reset Non-Admin Data in production unless intentionally wiping test data.',
+      'Do not share Sole Admin credentials.',
+    ],
+    example: 'Example: Approve a newly registered Loan Officer with Employee ID LO-104 so they can immediately sign in and appraise incoming loans.',
+    ctaLabel: 'Open Admin Console',
+    portal: 'admin',
+  },
+};
+
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('intellicredit_theme') || 'dark');
   const [currency, setCurrency] = useState(() => localStorage.getItem('intellicredit_currency') || 'USD');
@@ -140,6 +236,8 @@ export default function App() {
   const [preScanResult, setPreScanResult] = useState(null);
   const [preScanBusy, setPreScanBusy] = useState(false);
   const [liveRates, setLiveRates] = useState(null);
+  const [catalogueRole, setCatalogueRole] = useState('APPLICANT');
+  const [roleGuideOpen, setRoleGuideOpen] = useState(false);
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
@@ -785,6 +883,7 @@ export default function App() {
           <nav className="nav-links" aria-label="Landing sections">
             <a href="#features">Features</a>
             <a href="#how-it-works">How it works</a>
+            <a href="#catalogue">Role Catalogue</a>
             <a href="#roles">Roles</a>
             <a href="#faq">FAQ</a>
             <a href="#contact">Contact</a>
@@ -852,6 +951,9 @@ export default function App() {
               >
                 View Sample Credit Memo
               </button>
+              <a href="#catalogue" className="ghost" style={{ display: 'inline-flex', alignItems: 'center', padding: '0.62rem 1.05rem', borderRadius: '9px', border: '1px solid var(--border)', textDecoration: 'none', fontWeight: 600, fontSize: '0.88rem', color: 'var(--text)' }}>
+                How to Use &amp; Catalogue
+              </a>
             </div>
             <div className="welcome-stats">
               <div className="welcome-stat">
@@ -932,6 +1034,77 @@ export default function App() {
                 Tracks collateral haircuts, LTV, CERSAI/ROC charge status, SMA early warnings, and full RBI KFS disclosures.
               </div>
             </div>
+          </div>
+        </section>
+
+        <section id="catalogue" className="landing-section">
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3 style={{ margin: 0 }}>Role Catalogue — How to Use, Do&apos;s &amp; Don&apos;ts &amp; Worked Example</h3>
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Select a role below to see what it solves, step-by-step instructions, and a real worked example.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {['APPLICANT', 'LOAN_OFFICER', 'UNDERWRITER'].map((rk) => (
+                  <button
+                    key={rk}
+                    type="button"
+                    className={catalogueRole === rk ? 'gold small' : 'ghost small'}
+                    onClick={() => setCatalogueRole(rk)}
+                  >
+                    {ROLE_CATALOGUE[rk].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {(() => {
+              const item = ROLE_CATALOGUE[catalogueRole] || ROLE_CATALOGUE.APPLICANT;
+              return (
+                <div style={{ display: 'grid', gap: '0.85rem' }}>
+                  <div className="preview-bar" style={{ marginTop: 0 }}>
+                    <strong>What {item.label} Solves:</strong> {item.solves}
+                  </div>
+                  <div className="grid-2">
+                    <div className="ai-box" style={{ marginTop: 0 }}>
+                      <strong>How to Use ({item.label})</strong>
+                      <div style={{ marginTop: '0.45rem', display: 'grid', gap: '0.35rem', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                        {item.howToUse.map((step) => <div key={step}>{step}</div>)}
+                      </div>
+                    </div>
+                    <div className="ai-box" style={{ marginTop: 0 }}>
+                      <strong>Do&apos;s &amp; Don&apos;ts</strong>
+                      <div style={{ marginTop: '0.45rem', display: 'grid', gap: '0.3rem', fontSize: '0.81rem' }}>
+                        {item.dos.map((d) => <div key={d} style={{ color: 'var(--emerald)' }}>✓ DO: {d}</div>)}
+                        {item.donts.map((d) => <div key={d} style={{ color: '#f87171' }}>✕ DON&apos;T: {d}</div>)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="ai-box" style={{ marginTop: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                    <div style={{ fontSize: '0.82rem', flex: 1, minWidth: '240px' }}>
+                      <strong>Worked Example:</strong> {item.example}
+                    </div>
+                    <button
+                      type="button"
+                      className="gold small"
+                      onClick={() => {
+                        setPortalType(item.portal);
+                        if (catalogueRole === 'LOAN_OFFICER' || catalogueRole === 'UNDERWRITER') {
+                          setStaffRole(catalogueRole);
+                        }
+                        setAuthMode('login');
+                        setError('');
+                        setAuthInfo('');
+                        setAuthModalOpen(true);
+                      }}
+                    >
+                      {item.ctaLabel} →
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </section>
 
@@ -1456,6 +1629,9 @@ export default function App() {
           </div>
         </div>
         <div className="user-pill">
+          <button type="button" className="ghost small" onClick={() => setRoleGuideOpen(true)}>
+            ? How to Use
+          </button>
           <button type="button" className="ghost small" onClick={toggleCurrency} title="Switch display format">
             {currency === 'INR' ? '₹ INR' : '$ USD'}
           </button>
@@ -3192,6 +3368,45 @@ export default function App() {
           </div>
         )}
       </main>
+      {roleGuideOpen && (
+        <div className="auth-modal-backdrop" onClick={() => setRoleGuideOpen(false)}>
+          <div className="card auth-modal-card wide" onClick={(e) => e.stopPropagation()}>
+            {(() => {
+              const item = ROLE_CATALOGUE[auth.role] || ROLE_CATALOGUE.APPLICANT;
+              return (
+                <>
+                  <div className="card-header">
+                    <div>
+                      <h3 style={{ margin: 0 }}>{item.label} Portal Guide — How to Use, Do&apos;s &amp; Don&apos;ts</h3>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{item.tagline}</div>
+                    </div>
+                    <button type="button" className="ghost small" onClick={() => setRoleGuideOpen(false)}>✕ Close</button>
+                  </div>
+                  <div className="preview-bar" style={{ marginTop: 0, marginBottom: '0.75rem' }}>
+                    <strong>What This Solves:</strong> {item.solves}
+                  </div>
+                  <div className="ai-box" style={{ marginTop: 0, marginBottom: '0.75rem' }}>
+                    <strong>Step-by-Step Instructions</strong>
+                    <div style={{ marginTop: '0.4rem', display: 'grid', gap: '0.35rem', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                      {item.howToUse.map((s) => <div key={s}>{s}</div>)}
+                    </div>
+                  </div>
+                  <div className="ai-box" style={{ marginTop: 0, marginBottom: '0.75rem' }}>
+                    <strong>Do&apos;s &amp; Don&apos;ts</strong>
+                    <div style={{ marginTop: '0.4rem', display: 'grid', gap: '0.3rem', fontSize: '0.81rem' }}>
+                      {item.dos.map((d) => <div key={d} style={{ color: 'var(--emerald)' }}>✓ DO: {d}</div>)}
+                      {item.donts.map((d) => <div key={d} style={{ color: '#f87171' }}>✕ DON&apos;T: {d}</div>)}
+                    </div>
+                  </div>
+                  <div className="ai-box" style={{ marginTop: 0 }}>
+                    <strong>Worked Example:</strong> {item.example}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </>
   );
 }
