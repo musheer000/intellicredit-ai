@@ -104,7 +104,7 @@ public class UnderwriterDecisionEngine {
                 ((Number) d.get("bankCreditsUsd")).doubleValue(),
                 ((Number) d.get("itrIncomeUsd")).doubleValue(),
                 "MACHINERY",
-                loan.requestedAmount().doubleValue() * 1.4,
+                loan.requestedAmount().doubleValue() * 1.85,
                 true,
                 true,
                 0,
