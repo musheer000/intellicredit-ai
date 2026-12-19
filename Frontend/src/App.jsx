@@ -883,7 +883,7 @@ export default function App() {
           <nav className="nav-links" aria-label="Landing sections">
             <a href="#features">Features</a>
             <a href="#how-it-works">How it works</a>
-            <a href="#catalogue">Role Catalogue</a>
+            <a href="#catalogue">Applicant Guide</a>
             <a href="#roles">Roles</a>
             <a href="#faq">FAQ</a>
             <a href="#contact">Contact</a>
@@ -952,7 +952,7 @@ export default function App() {
                 View Sample Credit Memo
               </button>
               <a href="#catalogue" className="ghost" style={{ display: 'inline-flex', alignItems: 'center', padding: '0.62rem 1.05rem', borderRadius: '9px', border: '1px solid var(--border)', textDecoration: 'none', fontWeight: 600, fontSize: '0.88rem', color: 'var(--text)' }}>
-                How to Use &amp; Catalogue
+                Applicant Guide &amp; Catalogue
               </a>
             </div>
             <div className="welcome-stats">
@@ -1041,26 +1041,15 @@ export default function App() {
           <div className="card">
             <div className="card-header">
               <div>
-                <h3 style={{ margin: 0 }}>Role Catalogue — How to Use, Do&apos;s &amp; Don&apos;ts &amp; Worked Example</h3>
+                <h3 style={{ margin: 0 }}>Applicant Catalogue — How to Use, Do&apos;s &amp; Don&apos;ts &amp; Worked Example</h3>
                 <p style={{ margin: '0.25rem 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
-                  Select a role below to see what it solves, step-by-step instructions, and a real worked example.
+                  Everything an Applicant needs before applying — what it solves, step-by-step instructions, and a worked example. (Staff guides are available inside the Loan Officer &amp; Underwriter portals.)
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                {['APPLICANT', 'LOAN_OFFICER', 'UNDERWRITER'].map((rk) => (
-                  <button
-                    key={rk}
-                    type="button"
-                    className={catalogueRole === rk ? 'gold small' : 'ghost small'}
-                    onClick={() => setCatalogueRole(rk)}
-                  >
-                    {ROLE_CATALOGUE[rk].label}
-                  </button>
-                ))}
-              </div>
+              <span className="role-chip">Applicant Guide</span>
             </div>
             {(() => {
-              const item = ROLE_CATALOGUE[catalogueRole] || ROLE_CATALOGUE.APPLICANT;
+              const item = ROLE_CATALOGUE.APPLICANT;
               return (
                 <div style={{ display: 'grid', gap: '0.85rem' }}>
                   <div className="preview-bar" style={{ marginTop: 0 }}>
@@ -1089,10 +1078,7 @@ export default function App() {
                       type="button"
                       className="gold small"
                       onClick={() => {
-                        setPortalType(item.portal);
-                        if (catalogueRole === 'LOAN_OFFICER' || catalogueRole === 'UNDERWRITER') {
-                          setStaffRole(catalogueRole);
-                        }
+                        setPortalType('applicant');
                         setAuthMode('login');
                         setError('');
                         setAuthInfo('');
@@ -1599,6 +1585,9 @@ export default function App() {
               </a>
               <a className="founder-link" href="https://www.linkedin.com/in/shaikmusheer" target="_blank" rel="noreferrer">
                 LinkedIn
+              </a>
+              <a className="founder-link" href="https://substack.com/@shaikmusheer" target="_blank" rel="noreferrer">
+                Substack
               </a>
               <a className="founder-link" href="https://github.com/musheer000/intellicredit-ai" target="_blank" rel="noreferrer">
                 GitHub
