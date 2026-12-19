@@ -47,6 +47,43 @@ public class ResilientMlGateway {
         return computeJavaFallback(payload);
     }
 
+    public Map<String, Object> runCreditCoach(Map<String, Object> payload) {
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                Map<String, Object> response = client.creditCoach(payload);
+                if (response != null && response.containsKey("optimizedPdPct")) {
+                    return response;
+                }
+            } catch (Exception ex) {
+                log.warn("Python CreditCoach call attempt {}/{} failed: {}", attempt, MAX_ATTEMPTS, ex.getMessage());
+            }
+        }
+        int score = (int) toDouble(payload.get("creditScore"), 700);
+        int boost = (int) toDouble(payload.get("scoreBoost"), 40);
+        double dti = toDouble(payload.get("debtToIncomeRatio"), 25);
+        double dtiDrop = toDouble(payload.get("dtiReductionPct"), 8);
+        double income = Math.max(toDouble(payload.get("annualIncome"), 60000), 1.0);
+        double amount = toDouble(payload.get("amount"), 25000);
+        double incGrowth = toDouble(payload.get("incomeGrowthPct"), 10);
+        double basePd = logisticPd(score, dti, Math.min(amount / income, 10.0), 0.5);
+        double optPd = logisticPd(Math.min(900, score + boost), Math.max(2.0, dti - dtiDrop), Math.min(amount / (income * (1 + incGrowth / 100.0)), 10.0), 0.5);
+        double drop = round2(Math.max(0.0, basePd - optPd));
+        return Map.of(
+                "source", "java-coach-fallback",
+                "currentPdPct", basePd,
+                "currentGrade", pdToGrade(basePd),
+                "optimizedPdPct", optPd,
+                "optimizedGrade", pdToGrade(optPd),
+                "pdImprovementPct", drop,
+                "estimatedAprSavingsPct", round2(Math.min(4.5, drop * 0.28)),
+                "actionPlan", List.of(
+                        "Lower monthly revolving debt to reduce DTI/FOIR below 35%.",
+                        "Target +" + boost + " credit score points for Prime APR tiering.",
+                        "Attach verified income statements to strengthen underwriting score."
+                )
+        );
+    }
+
     private Map<String, Object> computeJavaFallback(Map<String, Object> payload) {
         double amount = toDouble(payload.get("amount"), 25000.0);
         int tenure = (int) toDouble(payload.get("tenureMonths"), 36.0);

@@ -13,4 +13,7 @@ public interface MlServiceClient {
 
     @PostExchange("/ml/predict-pd")
     Map<String, Object> predictPd(@RequestBody Map<String, Object> payload);
+
+    @PostExchange("/ml/credit-coach")
+    Map<String, Object> creditCoach(@RequestBody Map<String, Object> payload);
 }

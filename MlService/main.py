@@ -202,6 +202,48 @@ def health():
     }
 
 
+class CreditCoachRequest(LoanMlRequest):
+    scoreBoost: int = Field(default=40, ge=0, le=200)
+    dtiReductionPct: float = Field(default=8.0, ge=0.0, le=50.0)
+    incomeGrowthPct: float = Field(default=10.0, ge=0.0, le=100.0)
+
+
+@app.post("/ml/credit-coach")
+def credit_coach(req: CreditCoachRequest):
+    base_vec = _build_feature_vector(req)
+    base_pd = _predict_pd_pct(base_vec)
+
+    improved_req = LoanMlRequest(
+        amount=req.amount,
+        tenureMonths=req.tenureMonths,
+        annualIncome=req.annualIncome * (1.0 + req.incomeGrowthPct / 100.0),
+        creditScore=min(900, req.creditScore + req.scoreBoost),
+        debtToIncomeRatio=max(2.0, req.debtToIncomeRatio - req.dtiReductionPct),
+        loanType=req.loanType,
+    )
+    opt_vec = _build_feature_vector(improved_req)
+    opt_pd = _predict_pd_pct(opt_vec)
+    pd_drop = round(max(0.0, base_pd - opt_pd), 2)
+
+    actions = []
+    if req.debtToIncomeRatio > 35:
+        actions.append(f"Reduce revolving monthly obligations by {req.dtiReductionPct:.0f}% to lower FOIR/DTI below prudent 35%.")
+    if req.creditScore < 750:
+        actions.append(f"Targeting +{req.scoreBoost} CIBIL/credit points unlocks Prime APR tiering and cuts default probability.")
+    actions.append("Upload 3 months of salary slips or GST filings to boost automated income verification confidence.")
+
+    return {
+        "source": "python-ml-coach",
+        "currentPdPct": base_pd,
+        "currentGrade": _pd_to_grade(base_pd),
+        "optimizedPdPct": opt_pd,
+        "optimizedGrade": _pd_to_grade(opt_pd),
+        "pdImprovementPct": pd_drop,
+        "estimatedAprSavingsPct": round(min(4.5, pd_drop * 0.28), 2),
+        "actionPlan": actions,
+    }
+
+
 @app.post("/ml/predict-pd", response_model=LoanMlResponse)
 def predict_pd(req: LoanMlRequest):
     base_vec = _build_feature_vector(req)

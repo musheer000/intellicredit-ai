@@ -7,6 +7,7 @@ import com.intellicredit.dto.AuthDtos.ChangePasswordRequest;
 import com.intellicredit.dto.AuthDtos.LoginRequest;
 import com.intellicredit.dto.AuthDtos.RegisterRequest;
 import com.intellicredit.dto.AuthDtos.ResetPasswordRequest;
+import com.intellicredit.dto.AuthDtos.StaffRegisterRequest;
 import com.intellicredit.repository.UserRepository;
 import com.intellicredit.security.JwtService;
 import io.jsonwebtoken.Claims;
@@ -108,6 +109,43 @@ public class AuthService {
         return issueTokens(user);
     }
 
+    @Transactional
+    public java.util.Map<String, Object> registerStaffPending(StaffRegisterRequest request) {
+        if (request.role() != Role.LOAN_OFFICER && request.role() != Role.UNDERWRITER) {
+            throw new IllegalArgumentException("Staff registration is only permitted for LOAN_OFFICER or UNDERWRITER.");
+        }
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
+        }
+        if (requireEmailOtp && otpEmailService != null) {
+            otpEmailService.verifyOtp("register", normalizedEmail, request.otp());
+        }
+        User staff = new User(
+                request.fullName().trim(),
+                normalizedEmail,
+                passwordEncoder.encode(request.password()),
+                request.role()
+        );
+        if (request.phoneNumber() != null && !request.phoneNumber().isBlank()) {
+            staff.setPhoneNumber(request.phoneNumber().trim());
+        }
+        if (request.city() != null && !request.city().isBlank()) {
+            staff.setCity(request.city().trim());
+        }
+        if (request.employeeId() != null && !request.employeeId().isBlank()) {
+            staff.setEmployeeId(request.employeeId().trim().toUpperCase());
+        }
+        staff.setEmailVerified(requireEmailOtp);
+        staff.setApprovalStatus("PENDING_APPROVAL");
+        staff = userRepository.save(staff);
+        return java.util.Map.of(
+                "status", "PENDING_APPROVAL",
+                "userId", staff.getId(),
+                "message", "Staff account created and awaiting Sole Admin approval before login."
+        );
+    }
+
     public void sendForgotPasswordOtp(String email) {
         String normalizedEmail = email.trim().toLowerCase();
         if (normalizedEmail.equals(adminEmail)) {
@@ -147,6 +185,12 @@ public class AuthService {
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             recordFailedAttempt(normalizedEmail);
             throw new IllegalArgumentException("Invalid email or password");
+        }
+        if ("PENDING_APPROVAL".equals(user.getApprovalStatus())) {
+            throw new IllegalArgumentException("Your staff account is awaiting Sole Admin approval.");
+        }
+        if ("REJECTED".equals(user.getApprovalStatus())) {
+            throw new IllegalArgumentException("Your staff account request was declined by the Administrator.");
         }
 
         clearFailedAttempts(normalizedEmail);

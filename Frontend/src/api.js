@@ -33,6 +33,7 @@ export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   sendRegisterOtp: (payload) => request('/auth/send-register-otp', { method: 'POST', body: payload, timeoutMs: 25000 }),
   register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
+  registerStaff: (payload) => request('/auth/register-staff', { method: 'POST', body: payload, timeoutMs: 25000 }),
   forgotPassword: (email) => request('/auth/forgot-password', { method: 'POST', body: { email }, timeoutMs: 25000 }),
   resetPassword: (payload) => request('/auth/reset-password', { method: 'POST', body: payload, timeoutMs: 25000 }),
   refresh: (refreshToken) => request('/auth/refresh', { method: 'POST', body: { refreshToken } }),
@@ -56,6 +57,9 @@ export const api = {
   getAnalytics: (token) => request('/loans/analytics', { token }),
   listOfficers: (token) => request('/admin/officers', { token }),
   listUsers: (token) => request('/admin/users', { token }),
+  listPendingStaff: (token) => request('/admin/pending-staff', { token }),
+  approveStaff: (id, token) => request(`/admin/users/${id}/approve`, { method: 'PATCH', token }),
+  rejectStaff: (id, token) => request(`/admin/users/${id}/reject`, { method: 'PATCH', token }),
   getTelemetry: (token) => request('/v1/admin/telemetry', { token }),
   createStaffUser: (payload, token) =>
     request('/admin/users', { method: 'POST', body: payload, token }),
@@ -85,6 +89,10 @@ export const api = {
   addPolicy: (payload, token) =>
     request('/ai/policies', { method: 'POST', body: payload, token }),
   listPolicies: (token) => request('/ai/policies', { token }),
+  runCreditCoach: (payload, token) => request('/ai/credit-coach', { method: 'POST', body: payload, token }),
+  analyzeStatement: (statementText, token) =>
+    request('/ai/statement-insights', { method: 'POST', body: { statementText }, token }),
+  getMarketRates: () => request('/ai/market-rates', { timeoutMs: 15000 }),
   listFeedback: () => request('/feedback', { timeoutMs: 15000 }),
   submitFeedback: (payload) => request('/feedback', { method: 'POST', body: payload, timeoutMs: 20000 }),
   fetchGraphQlRiskSnapshot: async () => {

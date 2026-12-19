@@ -25,9 +25,13 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping({"/api/admin", "/api/v1/admin"})
 public class AdminController {
 
-    public record UserSummary(Long id, String fullName, String email, Role role, String phoneNumber, String city, String employeeId) {
+    public record UserSummary(Long id, String fullName, String email, Role role, String phoneNumber, String city, String employeeId, String approvalStatus) {
         public UserSummary(Long id, String fullName, String email, Role role) {
-            this(id, fullName, email, role, null, null, null);
+            this(id, fullName, email, role, null, null, null, "APPROVED");
+        }
+
+        public UserSummary(Long id, String fullName, String email, Role role, String phoneNumber, String city, String employeeId) {
+            this(id, fullName, email, role, phoneNumber, city, employeeId, "APPROVED");
         }
     }
 
@@ -64,8 +68,37 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN')")
     public List<UserSummary> listUsers() {
         return userRepository.findAll().stream()
-                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId()))
+                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus()))
                 .toList();
+    }
+
+    @GetMapping("/pending-staff")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<UserSummary> listPendingStaff() {
+        return userRepository.findByApprovalStatus("PENDING_APPROVAL").stream()
+                .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus()))
+                .toList();
+    }
+
+    @PatchMapping("/users/{id}/approve")
+    @PreAuthorize("hasRole('ADMIN')")
+    public UserSummary approveStaff(@PathVariable Long id) {
+        User u = userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
+        u.setApprovalStatus("APPROVED");
+        u = userRepository.save(u);
+        if (otpEmailService != null) {
+            otpEmailService.sendStaffWelcomeEmail(u.getEmail(), u.getFullName(), u.getRole().name(), u.getEmployeeId());
+        }
+        return new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus());
+    }
+
+    @PatchMapping("/users/{id}/reject")
+    @PreAuthorize("hasRole('ADMIN')")
+    public UserSummary rejectStaff(@PathVariable Long id) {
+        User u = userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
+        u.setApprovalStatus("REJECTED");
+        u = userRepository.save(u);
+        return new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus());
     }
 
     @GetMapping("/officers")

@@ -8,6 +8,7 @@ import com.intellicredit.dto.AuthDtos.RefreshRequest;
 import com.intellicredit.dto.AuthDtos.RegisterRequest;
 import com.intellicredit.dto.AuthDtos.ResetPasswordRequest;
 import com.intellicredit.dto.AuthDtos.SendOtpRequest;
+import com.intellicredit.dto.AuthDtos.StaffRegisterRequest;
 import com.intellicredit.service.AuthService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -36,6 +37,12 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/register-staff")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Object> registerStaff(@Valid @RequestBody StaffRegisterRequest request) {
+        return authService.registerStaffPending(request);
     }
 
     @PostMapping("/forgot-password")

@@ -31,6 +31,17 @@ public class AuthDtos {
         }
     }
 
+    public record StaffRegisterRequest(
+            @NotBlank @Size(min = 2, max = 120) String fullName,
+            @NotBlank @Email @Size(max = 180) String email,
+            @NotBlank @Size(min = 8, max = 100) String password,
+            @jakarta.validation.constraints.NotNull Role role,
+            @Size(max = 25) String phoneNumber,
+            @Size(max = 80) String city,
+            @Size(max = 40) String employeeId,
+            @Size(max = 10) String otp
+    ) {}
+
     public record LoginRequest(
             @NotBlank @Email String email,
             @NotBlank String password

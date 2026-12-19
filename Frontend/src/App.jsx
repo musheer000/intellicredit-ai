@@ -20,7 +20,10 @@ export default function App() {
     }
   });
   const [authMode, setAuthMode] = useState('login');
+  const [portalType, setPortalType] = useState('applicant');
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [staffRole, setStaffRole] = useState('LOAN_OFFICER');
+  const [employeeId, setEmployeeId] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,7 +54,16 @@ export default function App() {
   const [decisionNoteInput, setDecisionNoteInput] = useState('');
   const [officers, setOfficers] = useState([]);
   const [users, setUsers] = useState([]);
+  const [pendingStaff, setPendingStaff] = useState([]);
   const [telemetry, setTelemetry] = useState(null);
+  const [marketRates, setMarketRates] = useState(null);
+  const [coachInput, setCoachInput] = useState({ scoreBoost: 45, dtiReductionPct: 8, incomeGrowthPct: 12 });
+  const [coachResult, setCoachResult] = useState(null);
+  const [coachBusy, setCoachBusy] = useState(false);
+  const [statementInput, setStatementInput] = useState('Verified annual gross salary $125,000. On-time EMI track record, zero late payments.');
+  const [statementResult, setStatementResult] = useState(null);
+  const [kycInput, setKycInput] = useState({ pan: 'ABCDE1234F', aadhaar: '999941057058' });
+  const [kycResult, setKycResult] = useState(null);
   const [staffForm, setStaffForm] = useState({ fullName: '', email: '', password: '', role: 'LOAN_OFFICER', phoneNumber: '', city: '', employeeId: '' });
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedLoan, setSelectedLoan] = useState(null);
@@ -200,11 +212,13 @@ export default function App() {
         api.fetchGraphQlRiskSnapshot().then(setGqlSnapshot).catch(() => {});
       }
       if (session.role === 'ADMIN') {
-        const [allUsers, tel] = await Promise.all([
+        const [allUsers, pending, tel] = await Promise.all([
           api.listUsers(session.token),
+          api.listPendingStaff(session.token).catch(() => []),
           api.getTelemetry(session.token).catch(() => null),
         ]);
         setUsers(allUsers);
+        setPendingStaff(pending);
         setTelemetry(tel);
       }
     } catch (e) {
@@ -249,6 +263,7 @@ export default function App() {
 
   useEffect(() => {
     api.listFeedback().then(setFeedbackList).catch(() => {});
+    api.getMarketRates().then(setMarketRates).catch(() => {});
   }, []);
 
   const handleFeedbackSubmit = async (e) => {
@@ -351,6 +366,21 @@ export default function App() {
         const res = await api.login(email.trim(), password);
         persistAuth(res);
         setAuthModalOpen(false);
+      } else if (authMode === 'register' && portalType === 'staff') {
+        const res = await api.registerStaff({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          role: staffRole,
+          phoneNumber: phoneNumber.trim(),
+          city: city.trim(),
+          employeeId: employeeId.trim().toUpperCase(),
+          otp: otp.trim(),
+        });
+        setAuthMode('login');
+        setOtp('');
+        setOtpSent(false);
+        setAuthInfo(res.message || 'Staff account requested! Awaiting Sole Admin approval before you can sign in.');
       } else if (authMode === 'register') {
         const res = await api.register({
           fullName: fullName.trim(),
@@ -692,16 +722,23 @@ export default function App() {
             <button
               type="button"
               className="ghost small"
-              onClick={() => { setAuthMode('login'); setError(''); setAuthModalOpen(true); }}
+              onClick={() => { setPortalType('applicant'); setAuthMode('login'); setError(''); setAuthInfo(''); setAuthModalOpen(true); }}
             >
               Sign In
             </button>
             <button
               type="button"
               className="gold small"
-              onClick={() => { setAuthMode('register'); setError(''); setAuthModalOpen(true); }}
+              onClick={() => { setPortalType('applicant'); setAuthMode('register'); setError(''); setAuthInfo(''); setOtpSent(false); setAuthModalOpen(true); }}
             >
               Create Account
+            </button>
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() => { setPortalType('staff'); setAuthMode('login'); setError(''); setAuthInfo(''); setOtpSent(false); setAuthModalOpen(true); }}
+            >
+              Staff Portal
             </button>
             <button type="button" className="ghost small" onClick={toggleTheme}>
               {theme === 'dark' ? '☀ Light' : '☾ Dark'}
@@ -723,16 +760,16 @@ export default function App() {
               <button
                 type="button"
                 className="gold"
-                onClick={() => { setAuthMode('login'); setError(''); setAuthModalOpen(true); }}
+                onClick={() => { setPortalType('applicant'); setAuthMode('login'); setError(''); setAuthInfo(''); setAuthModalOpen(true); }}
               >
-                Sign In to Desk
+                Applicant Sign In
               </button>
               <button
                 type="button"
                 className="secondary"
-                onClick={() => { setAuthMode('register'); setError(''); setAuthModalOpen(true); }}
+                onClick={() => { setPortalType('applicant'); setAuthMode('register'); setError(''); setAuthInfo(''); setOtpSent(false); setAuthModalOpen(true); }}
               >
-                Create Free Account
+                Create Applicant Account
               </button>
             </div>
             <div className="welcome-stats">
@@ -821,15 +858,24 @@ export default function App() {
             <div className="card auth-modal-card" onClick={(e) => e.stopPropagation()}>
               <div className="card-header" style={{ marginBottom: '0.5rem' }}>
                 <h3 style={{ margin: 0, fontSize: '1.2rem' }}>
-                  {authMode === 'login' ? 'Sign In to Your Desk' : authMode === 'register' ? 'Create Your Account' : 'Reset Password via Email OTP'}
+                  {portalType === 'admin'
+                    ? 'Sole Admin Console'
+                    : portalType === 'staff'
+                      ? (authMode === 'login' ? 'Officer & Underwriter Sign In' : authMode === 'register' ? 'Request Staff Account' : 'Reset Staff Password')
+                      : (authMode === 'login' ? 'Applicant Sign In' : authMode === 'register' ? 'Create Applicant Account' : 'Reset Password via Email OTP')}
                 </h3>
                 <button type="button" className="ghost small" onClick={() => setAuthModalOpen(false)}>✕ Close</button>
               </div>
               <p className="hero-sub" style={{ marginBottom: '1rem' }}>
-                {authMode === 'forgot'
-                  ? 'Enter your registered user email to receive a 6-digit security OTP.'
-                  : 'Choose Sign In or Create Account — email OTP verification keeps your profile secure.'}
+                {portalType === 'admin'
+                  ? 'Restricted to the Sole Administrator account.'
+                  : portalType === 'staff'
+                    ? 'Loan Officers & Underwriters: new staff accounts require Sole Admin approval before login.'
+                    : authMode === 'forgot'
+                      ? 'Enter your registered email to receive a 6-digit security OTP.'
+                      : 'Sign in or create an Applicant profile with 6-digit email OTP verification.'}
               </p>
+            {portalType !== 'admin' && (
             <div className="btn-row" style={{ marginTop: 0, marginBottom: '1rem' }}>
               <button
                 type="button"
@@ -845,9 +891,10 @@ export default function App() {
                 style={{ flex: 1 }}
                 onClick={() => { setAuthMode('register'); setError(''); setAuthInfo(''); setOtpSent(false); }}
               >
-                Create Account
+                {portalType === 'staff' ? 'Request Staff Access' : 'Create Account'}
               </button>
             </div>
+            )}
 
             {error && <div className="alert error" style={{ marginBottom: '0.75rem' }}>{error}</div>}
             {authInfo && <div className="alert success" style={{ marginBottom: '0.75rem' }}>{authInfo}</div>}
@@ -882,25 +929,45 @@ export default function App() {
                       />
                     </div>
                   </div>
-                  <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
-                    <div>
-                      <label>Employment Type</label>
-                      <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
-                        <option value="Salaried">Salaried</option>
-                        <option value="Self-Employed">Self-Employed</option>
-                        <option value="Business Owner">Business Owner</option>
-                      </select>
+                  {portalType === 'staff' ? (
+                    <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                      <div>
+                        <label>Staff Role</label>
+                        <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)}>
+                          <option value="LOAN_OFFICER">LOAN_OFFICER</option>
+                          <option value="UNDERWRITER">UNDERWRITER</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label>Employee ID</label>
+                        <input
+                          value={employeeId}
+                          onChange={(e) => setEmployeeId(e.target.value.toUpperCase())}
+                          placeholder="EMP-LO-105"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label>PAN Number (Optional)</label>
-                      <input
-                        value={panNumber}
-                        onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                        placeholder="ABCDE1234F"
-                        maxLength={10}
-                      />
+                  ) : (
+                    <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                      <div>
+                        <label>Employment Type</label>
+                        <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
+                          <option value="Salaried">Salaried</option>
+                          <option value="Self-Employed">Self-Employed</option>
+                          <option value="Business Owner">Business Owner</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label>PAN Number (Optional)</label>
+                        <input
+                          value={panNumber}
+                          onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                          placeholder="ABCDE1234F"
+                          maxLength={10}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </>
               )}
 
@@ -978,7 +1045,7 @@ export default function App() {
               )}
             </form>
 
-            {authMode === 'login' && (
+            {authMode === 'login' && portalType === 'applicant' && (
               <>
                 <label style={{ marginTop: '1.15rem' }}>Quick Demo Sign-In (Password123!)</label>
                 <div className="btn-row" style={{ marginTop: '0.4rem' }}>
@@ -1101,6 +1168,14 @@ export default function App() {
               <a className="founder-link" href="https://github.com/musheer000/intellicredit-ai" target="_blank" rel="noreferrer">
                 GitHub
               </a>
+              <button
+                type="button"
+                className="founder-link"
+                style={{ background: 'transparent', cursor: 'pointer' }}
+                onClick={() => { setPortalType('admin'); setAuthMode('login'); setError(''); setAuthInfo(''); setEmail(''); setPassword(''); setAuthModalOpen(true); }}
+              >
+                Admin Console
+              </button>
             </div>
           </div>
         </footer>
@@ -1145,6 +1220,9 @@ export default function App() {
         </button>
         <button type="button" className={`desk-tab ${activeTab === 'copilot' ? 'active' : ''}`} onClick={() => setActiveTab('copilot')}>
           Policy Copilot
+        </button>
+        <button type="button" className={`desk-tab ${activeTab === 'aihub' ? 'active' : ''}`} onClick={() => setActiveTab('aihub')}>
+          AI &amp; ML Hub
         </button>
         {isStaff && (
           <button type="button" className={`desk-tab ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
@@ -1846,7 +1924,7 @@ export default function App() {
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Emp ID</th><th>Name</th><th>Email</th><th>City / Phone</th><th>Role</th></tr>
+                  <tr><th>ID</th><th>Emp ID</th><th>Name</th><th>Email</th><th>City / Phone</th><th>Role</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {users.map((u) => (
@@ -1857,12 +1935,222 @@ export default function App() {
                       <td>{u.email}</td>
                       <td>{[u.city, u.phoneNumber].filter(Boolean).join(' • ') || '—'}</td>
                       <td><span className="badge">{u.role}</span></td>
+                      <td><span className={`fraud-pill ${u.approvalStatus === 'PENDING_APPROVAL' ? 'REVIEW_REQUIRED' : u.approvalStatus === 'REJECTED' ? 'HIGH_FRAUD_RISK' : 'CLEAR'}`}>{u.approvalStatus || 'APPROVED'}</span></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {pendingStaff.length > 0 && (
+              <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+                <h3 style={{ marginTop: 0, fontSize: '1rem' }}>Pending Staff Approval Requests ({pendingStaff.length})</h3>
+                <div className="event-feed">
+                  {pendingStaff.map((st) => (
+                    <div key={st.id} className="event-row" style={{ alignItems: 'center' }}>
+                      <span>
+                        <strong>{st.fullName}</strong> ({st.role}) — {st.email} {st.employeeId ? `• ${st.employeeId}` : ''} {st.city ? `• ${st.city}` : ''}
+                      </span>
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          className="success small"
+                          onClick={async () => {
+                            await api.approveStaff(st.id, auth.token);
+                            setNotice(`Approved ${st.fullName} as ${st.role}.`);
+                            await loadLoans();
+                          }}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="danger small"
+                          onClick={async () => {
+                            await api.rejectStaff(st.id, auth.token);
+                            setNotice(`Declined ${st.fullName}'s staff request.`);
+                            await loadLoans();
+                          }}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
+        )}
+
+        {activeTab === 'aihub' && (
+          <div style={{ display: 'grid', gap: '1.25rem' }}>
+            {marketRates && (
+              <section className="kpi-grid">
+                <div className="kpi-card">
+                  <div className="kpi-label">Live USD / INR</div>
+                  <div className="kpi-value">₹{marketRates.usdToInr}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">RBI Repo Rate</div>
+                  <div className="kpi-value">{marketRates.rbiRepoRatePct}%</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Prime Benchmark APR</div>
+                  <div className="kpi-value">{marketRates.primeBenchmarkAprPct}%</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">FX Feed Source</div>
+                  <div className="kpi-value" style={{ fontSize: '0.95rem' }}>{marketRates.fxSource}</div>
+                </div>
+              </section>
+            )}
+
+            <div className="grid-2">
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>AI Credit Readiness Coach (ML)</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Simulate how boosting your credit score or lowering monthly obligations cuts your default risk &amp; APR.
+                </p>
+                <div className="form-row-2">
+                  <div>
+                    <label>Score Boost (+{coachInput.scoreBoost} pts)</label>
+                    <input type="range" min="10" max="150" step="5" value={coachInput.scoreBoost} onChange={(e) => setCoachInput({ ...coachInput, scoreBoost: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <label>DTI Reduction (-{coachInput.dtiReductionPct}%)</label>
+                    <input type="range" min="2" max="30" step="2" value={coachInput.dtiReductionPct} onChange={(e) => setCoachInput({ ...coachInput, dtiReductionPct: Number(e.target.value) })} />
+                  </div>
+                </div>
+                <label>Income Growth (+{coachInput.incomeGrowthPct}%)</label>
+                <input type="range" min="0" max="50" step="5" value={coachInput.incomeGrowthPct} onChange={(e) => setCoachInput({ ...coachInput, incomeGrowthPct: Number(e.target.value) })} />
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="gold"
+                    disabled={coachBusy}
+                    onClick={async () => {
+                      setCoachBusy(true);
+                      try {
+                        const res = await api.runCreditCoach({
+                          amount: Number(form.requestedAmount),
+                          tenureMonths: Number(form.termMonths),
+                          annualIncome: Number(form.annualIncome),
+                          creditScore: Number(form.creditScore),
+                          debtToIncomeRatio: Number(loanValidation.estDti.toFixed(1)) || 22,
+                          loanType: 'SME',
+                          ...coachInput,
+                        }, auth.token);
+                        setCoachResult(res);
+                      } catch (err) {
+                        setError(err.message);
+                      } finally {
+                        setCoachBusy(false);
+                      }
+                    }}
+                  >
+                    {coachBusy ? 'Running ML Coach...' : 'Run ML Credit Coach'}
+                  </button>
+                </div>
+                {coachResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong>{coachResult.source}</strong>
+                      <span className="fraud-pill CLEAR">-{coachResult.pdImprovementPct}% PD Drop</span>
+                    </div>
+                    <div style={{ marginTop: '0.45rem' }}>
+                      Current PD: <strong>{coachResult.currentPdPct}% ({coachResult.currentGrade})</strong> → Optimized:{' '}
+                      <strong>{coachResult.optimizedPdPct}% ({coachResult.optimizedGrade})</strong> • Est. APR Savings:{' '}
+                      <strong>{coachResult.estimatedAprSavingsPct}%</strong>
+                    </div>
+                    <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.1rem', fontSize: '0.82rem' }}>
+                      {(coachResult.actionPlan || []).map((tip, i) => <li key={i}>{tip}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </section>
+
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>AI Financial Statement Scanner</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Scan salary slips, bank summaries, or balance notes for underwriting readiness before submitting.
+                </p>
+                <textarea rows="4" value={statementInput} onChange={(e) => setStatementInput(e.target.value)} />
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={async () => {
+                      try {
+                        const res = await api.analyzeStatement(statementInput, auth.token);
+                        setStatementResult(res);
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Scan Statement with AI
+                  </button>
+                </div>
+                {statementResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                    <div><strong>Readiness Score:</strong> {statementResult.readinessScore}/100 ({statementResult.verdict})</div>
+                    <div><strong>Detected Peak Figure:</strong> {formatMoney(statementResult.detectedPeakFigure)}</div>
+                    <div style={{ marginTop: '0.35rem', fontSize: '0.82rem', color: 'var(--muted)' }}>{statementResult.aiSummary}</div>
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <section className="card">
+              <h2 style={{ marginTop: 0 }}>Instant Indian KYC (PAN &amp; Aadhaar Verhoeff) + RBI KFS Preview</h2>
+              <div className="form-row-2">
+                <div>
+                  <label>PAN Number</label>
+                  <input value={kycInput.pan} onChange={(e) => setKycInput({ ...kycInput, pan: e.target.value.toUpperCase() })} maxLength={10} />
+                </div>
+                <div>
+                  <label>12-Digit Aadhaar (Verhoeff Checksum)</label>
+                  <input value={kycInput.aadhaar} onChange={(e) => setKycInput({ ...kycInput, aadhaar: e.target.value })} maxLength={14} />
+                </div>
+              </div>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="gold"
+                  onClick={async () => {
+                    try {
+                      const res = await api.checkIndianCompliance({
+                        requestedAmount: Number(form.requestedAmount),
+                        termMonths: Number(form.termMonths),
+                        loanPurpose: form.loanPurpose,
+                        creditScore: Number(form.creditScore),
+                        foirPercent: Number(loanValidation.estDti.toFixed(2)) || 20,
+                        aprPercent: 9.25,
+                        pan: kycInput.pan,
+                        aadhaar: kycInput.aadhaar,
+                      }, auth.token);
+                      setKycResult(res);
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
+                >
+                  Verify KYC &amp; Generate RBI KFS Preview
+                </button>
+              </div>
+              {kycResult?.kyc && kycResult?.kfs && (
+                <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                  <div>
+                    <strong>KYC Status:</strong> {kycResult.kyc.ckycStatus} • Masked PAN: <strong>{kycResult.kyc.maskedPan}</strong> • Masked Aadhaar: <strong>{kycResult.kyc.maskedAadhaar}</strong>
+                  </div>
+                  <div style={{ marginTop: '0.35rem' }}>
+                    <strong>{kycResult.kfs.cibilBand}</strong> • PSL: <strong>{kycResult.kfs.pslCategory}</strong> • Net Disbursal:{' '}
+                    <strong>₹{Number(kycResult.kfs.netDisbursalInr).toLocaleString('en-IN')}</strong> (after 1% fee + 18% GST)
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
         )}
 
         {activeTab === 'feedback' && (
