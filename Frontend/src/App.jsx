@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 
-const DEMO_USERS = [
-  { label: 'Applicant Demo', email: 'applicant@intellicredit.ai' },
-];
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const STRONG_PW_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,100}$/;
 const USD_TO_INR = 84;
 
 export default function App() {
@@ -27,6 +24,7 @@ export default function App() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [city, setCity] = useState('');
   const [employmentType, setEmploymentType] = useState('Salaried');
@@ -113,8 +111,8 @@ export default function App() {
     }
     if (!password) {
       errs.password = 'Password is required.';
-    } else if ((authMode === 'register' || authMode === 'forgot') && password.length < 8) {
-      errs.password = 'Password must be at least 8 characters.';
+    } else if ((authMode === 'register' || authMode === 'forgot') && !STRONG_PW_RE.test(password)) {
+      errs.password = 'Use 8+ chars with uppercase, lowercase, number & symbol.';
     }
     if ((authMode === 'register' || authMode === 'forgot') && otpSent && !/^\d{6}$/.test(otp.trim())) {
       errs.otp = 'Enter the 6-digit OTP sent to your email.';
@@ -992,13 +990,18 @@ export default function App() {
                   <div className="form-row-2" style={{ marginTop: '0.25rem' }}>
                     <div>
                       <label>Password</label>
-                      <input
-                        type="password"
-                        className={password && authErrors.password ? 'input-invalid' : ''}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Min 8 characters"
-                      />
+                      <div className="otp-inline-row">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          className={password && authErrors.password ? 'input-invalid' : ''}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="8+ chars (A-z, 0-9, !@#)"
+                        />
+                        <button type="button" className="ghost small" onClick={() => setShowPassword((s) => !s)}>
+                          {showPassword ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
                       {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
                     </div>
                     <div>
@@ -1031,13 +1034,18 @@ export default function App() {
                   {email && authErrors.email && <div className="field-error">{authErrors.email}</div>}
 
                   <label>{authMode === 'forgot' ? 'New Password' : 'Password'}</label>
-                  <input
-                    type="password"
-                    className={password && authErrors.password ? 'input-invalid' : ''}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                  />
+                  <div className="otp-inline-row">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      className={password && authErrors.password ? 'input-invalid' : ''}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={authMode === 'forgot' ? '8+ chars (A-z, 0-9, !@#)' : 'Enter your password'}
+                    />
+                    <button type="button" className="ghost small" onClick={() => setShowPassword((s) => !s)}>
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                   {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
 
                   {authMode === 'forgot' && (
@@ -1131,23 +1139,9 @@ export default function App() {
               )}
             </form>
 
-            {authMode === 'login' && portalType === 'applicant' && (
-              <>
-                <label style={{ marginTop: '1.15rem' }}>Quick Demo Sign-In (Password123!)</label>
-                <div className="btn-row" style={{ marginTop: '0.4rem' }}>
-                  {DEMO_USERS.map((u) => (
-                    <button
-                      key={u.email}
-                      type="button"
-                      className="ghost small"
-                      onClick={() => { setEmail(u.email); setPassword('Password123!'); }}
-                    >
-                      {u.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+            <div style={{ marginTop: '0.85rem', paddingTop: '0.7rem', borderTop: '1px solid var(--border)', fontSize: '0.74rem', color: 'var(--muted)', textAlign: 'center' }}>
+              Protected by 256-bit JWT, Redis session revocation, 5-attempt lockout &amp; Gmail OTP verification.
+            </div>
             </div>
           </div>
         )}

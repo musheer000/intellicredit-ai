@@ -3,9 +3,15 @@ package com.intellicredit.dto;
 import com.intellicredit.domain.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public class AuthDtos {
+
+    public static final String STRONG_PASSWORD_REGEX =
+            "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,100}$";
+    public static final String STRONG_PASSWORD_MSG =
+            "Password must be 8+ chars with uppercase, lowercase, number, and special character.";
 
     public record SendOtpRequest(
             @NotBlank @Email @Size(max = 180) String email,
@@ -15,7 +21,7 @@ public class AuthDtos {
     public record RegisterRequest(
             @NotBlank @Size(min = 2, max = 120) String fullName,
             @NotBlank @Email @Size(max = 180) String email,
-            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotBlank @Pattern(regexp = STRONG_PASSWORD_REGEX, message = STRONG_PASSWORD_MSG) String password,
             @Size(max = 25) String phoneNumber,
             @Size(max = 80) String city,
             @Size(max = 40) String employmentType,
@@ -34,7 +40,7 @@ public class AuthDtos {
     public record StaffRegisterRequest(
             @NotBlank @Size(min = 2, max = 120) String fullName,
             @NotBlank @Email @Size(max = 180) String email,
-            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotBlank @Pattern(regexp = STRONG_PASSWORD_REGEX, message = STRONG_PASSWORD_MSG) String password,
             @jakarta.validation.constraints.NotNull Role role,
             @Size(max = 25) String phoneNumber,
             @Size(max = 80) String city,
@@ -54,14 +60,14 @@ public class AuthDtos {
     public record ResetPasswordRequest(
             @NotBlank @Email @Size(max = 180) String email,
             @NotBlank @Size(min = 6, max = 6) String otp,
-            @NotBlank @Size(min = 8, max = 100) String newPassword
+            @NotBlank @Pattern(regexp = STRONG_PASSWORD_REGEX, message = STRONG_PASSWORD_MSG) String newPassword
     ) {}
 
     public record RefreshRequest(@NotBlank String refreshToken) {}
 
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,
-            @NotBlank @Size(min = 8, max = 100) String newPassword
+            @NotBlank @Pattern(regexp = STRONG_PASSWORD_REGEX, message = STRONG_PASSWORD_MSG) String newPassword
     ) {}
 
     public record AuthResponse(
