@@ -35,6 +35,8 @@ export const api = {
   register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
   registerStaff: (payload) => request('/auth/register-staff', { method: 'POST', body: payload, timeoutMs: 25000 }),
   forgotPassword: (email) => request('/auth/forgot-password', { method: 'POST', body: { email }, timeoutMs: 25000 }),
+  requestReactivation: (email, reason) =>
+    request('/auth/request-reactivation', { method: 'POST', body: { email, reason }, timeoutMs: 25000 }),
   resetPassword: (payload) => request('/auth/reset-password', { method: 'POST', body: payload, timeoutMs: 25000 }),
   refresh: (refreshToken) => request('/auth/refresh', { method: 'POST', body: { refreshToken } }),
   logout: (token, refreshToken) =>
@@ -60,6 +62,7 @@ export const api = {
   listPendingStaff: (token) => request('/admin/pending-staff', { token }),
   approveStaff: (id, token) => request(`/admin/users/${id}/approve`, { method: 'PATCH', token }),
   rejectStaff: (id, token) => request(`/admin/users/${id}/reject`, { method: 'PATCH', token }),
+  removeUserProfile: (id, token) => request(`/admin/users/${id}/remove`, { method: 'PATCH', token }),
   getTelemetry: (token) => request('/v1/admin/telemetry', { token }),
   createStaffUser: (payload, token) =>
     request('/admin/users', { method: 'POST', body: payload, token }),

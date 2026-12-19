@@ -34,6 +34,7 @@ export default function App() {
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [authInfo, setAuthInfo] = useState('');
+  const [reactivateReason, setReactivateReason] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1024,6 +1025,41 @@ export default function App() {
                 </button>
               </div>
 
+              {error && error.toLowerCase().includes('removed by the administrator') && (
+                <div className="ai-box" style={{ marginTop: '0.75rem' }}>
+                  <div style={{ fontSize: '0.82rem', marginBottom: '0.45rem' }}>
+                    <strong>Request Account Reactivation</strong> — sends an email directly to the Administrator (<code>intellicreditai.support@gmail.com</code>).
+                  </div>
+                  <input
+                    placeholder="Optional reason for reactivation..."
+                    value={reactivateReason}
+                    onChange={(e) => setReactivateReason(e.target.value)}
+                  />
+                  <div className="btn-row">
+                    <button
+                      type="button"
+                      className="secondary small"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setError('');
+                        try {
+                          const res = await api.requestReactivation(email.trim(), reactivateReason);
+                          setAuthInfo(res.message);
+                          setReactivateReason('');
+                        } catch (err) {
+                          setError(err.message);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Send Reactivation Email to Admin
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {authMode === 'login' && (
                 <div style={{ textAlign: 'right', marginTop: '0.55rem' }}>
                   <button
@@ -1927,7 +1963,7 @@ export default function App() {
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Emp ID</th><th>Name</th><th>Email</th><th>City / Phone</th><th>Role</th><th>Status</th></tr>
+                  <tr><th>ID</th><th>Emp ID</th><th>Name</th><th>Email</th><th>City / Phone</th><th>Role</th><th>Status</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                   {users.map((u) => (
@@ -1938,7 +1974,28 @@ export default function App() {
                       <td>{u.email}</td>
                       <td>{[u.city, u.phoneNumber].filter(Boolean).join(' • ') || '—'}</td>
                       <td><span className="badge">{u.role}</span></td>
-                      <td><span className={`fraud-pill ${u.approvalStatus === 'PENDING_APPROVAL' ? 'REVIEW_REQUIRED' : u.approvalStatus === 'REJECTED' ? 'HIGH_FRAUD_RISK' : 'CLEAR'}`}>{u.approvalStatus || 'APPROVED'}</span></td>
+                      <td><span className={`fraud-pill ${u.approvalStatus === 'PENDING_APPROVAL' || u.approvalStatus === 'REACTIVATION_REQUESTED' ? 'REVIEW_REQUIRED' : u.approvalStatus === 'REJECTED' ? 'HIGH_FRAUD_RISK' : 'CLEAR'}`}>{u.approvalStatus || 'APPROVED'}</span></td>
+                      <td>
+                        {u.role !== 'ADMIN' ? (
+                          <button
+                            type="button"
+                            className="danger small"
+                            onClick={async () => {
+                              try {
+                                await api.removeUserProfile(u.id, auth.token);
+                                setNotice(`Removed profile for ${u.fullName} (${u.email}).`);
+                                await loadLoans();
+                              } catch (err) {
+                                setError(err.message);
+                              }
+                            }}
+                          >
+                            Remove
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Sole Admin</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1946,7 +2003,7 @@ export default function App() {
             </div>
             {pendingStaff.length > 0 && (
               <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
-                <h3 style={{ marginTop: 0, fontSize: '1rem' }}>Pending Staff Approval Requests ({pendingStaff.length})</h3>
+                <h3 style={{ marginTop: 0, fontSize: '1rem' }}>Pending Staff Approvals &amp; Reactivation Requests ({pendingStaff.length})</h3>
                 <div className="event-feed">
                   {pendingStaff.map((st) => (
                     <div key={st.id} className="event-row" style={{ alignItems: 'center' }}>

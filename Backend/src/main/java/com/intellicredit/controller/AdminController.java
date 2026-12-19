@@ -68,6 +68,7 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN')")
     public List<UserSummary> listUsers() {
         return userRepository.findAll().stream()
+                .filter(u -> !"REMOVED".equals(u.getApprovalStatus()))
                 .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus()))
                 .toList();
     }
@@ -75,7 +76,8 @@ public class AdminController {
     @GetMapping("/pending-staff")
     @PreAuthorize("hasRole('ADMIN')")
     public List<UserSummary> listPendingStaff() {
-        return userRepository.findByApprovalStatus("PENDING_APPROVAL").stream()
+        return userRepository.findAll().stream()
+                .filter(u -> "PENDING_APPROVAL".equals(u.getApprovalStatus()) || "REACTIVATION_REQUESTED".equals(u.getApprovalStatus()))
                 .map(u -> new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus()))
                 .toList();
     }
@@ -99,6 +101,18 @@ public class AdminController {
         u.setApprovalStatus("REJECTED");
         u = userRepository.save(u);
         return new UserSummary(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getPhoneNumber(), u.getCity(), u.getEmployeeId(), u.getApprovalStatus());
+    }
+
+    @PatchMapping("/users/{id}/remove")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> removeUserProfile(@PathVariable Long id) {
+        User u = userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (u.getRole() == Role.ADMIN) {
+            throw new IllegalArgumentException("Sole Admin profile cannot be removed.");
+        }
+        u.setApprovalStatus("REMOVED");
+        userRepository.save(u);
+        return Map.of("status", "REMOVED", "userId", u.getId(), "email", u.getEmail());
     }
 
     @GetMapping("/officers")

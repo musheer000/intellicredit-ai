@@ -68,6 +68,10 @@ public class AuthService {
     public void sendRegistrationOtp(String email, String fullName) {
         String normalizedEmail = email.trim().toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
+            User existing = userRepository.findByEmail(normalizedEmail).orElse(null);
+            if (existing != null && ("REMOVED".equals(existing.getApprovalStatus()) || "REACTIVATION_REQUESTED".equals(existing.getApprovalStatus()))) {
+                throw new IllegalArgumentException("This account was removed by the Administrator. Please use Sign In -> Request Reactivation to email intellicreditai.support@gmail.com.");
+            }
             throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
         }
         if (otpEmailService == null) {
@@ -80,6 +84,10 @@ public class AuthService {
     public AuthResponse register(RegisterRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
+            User existing = userRepository.findByEmail(normalizedEmail).orElse(null);
+            if (existing != null && ("REMOVED".equals(existing.getApprovalStatus()) || "REACTIVATION_REQUESTED".equals(existing.getApprovalStatus()))) {
+                throw new IllegalArgumentException("This account was removed by the Administrator. Please use Sign In -> Request Reactivation to email intellicreditai.support@gmail.com.");
+            }
             throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
         }
         if (requireEmailOtp && otpEmailService != null) {
@@ -116,6 +124,10 @@ public class AuthService {
         }
         String normalizedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
+            User existing = userRepository.findByEmail(normalizedEmail).orElse(null);
+            if (existing != null && ("REMOVED".equals(existing.getApprovalStatus()) || "REACTIVATION_REQUESTED".equals(existing.getApprovalStatus()))) {
+                throw new IllegalArgumentException("This account was removed by the Administrator. Please use Sign In -> Request Reactivation to email intellicreditai.support@gmail.com.");
+            }
             throw new IllegalArgumentException("Email is already registered: " + normalizedEmail);
         }
         if (requireEmailOtp && otpEmailService != null) {
@@ -189,12 +201,43 @@ public class AuthService {
         if ("PENDING_APPROVAL".equals(user.getApprovalStatus())) {
             throw new IllegalArgumentException("Your staff account is awaiting Sole Admin approval.");
         }
+        if ("REMOVED".equals(user.getApprovalStatus())) {
+            throw new IllegalArgumentException("Your account was removed by the Administrator. Request reactivation to email intellicreditai.support@gmail.com.");
+        }
+        if ("REACTIVATION_REQUESTED".equals(user.getApprovalStatus())) {
+            throw new IllegalArgumentException("Your reactivation request has been emailed to the Administrator and is awaiting approval.");
+        }
         if ("REJECTED".equals(user.getApprovalStatus())) {
-            throw new IllegalArgumentException("Your staff account request was declined by the Administrator.");
+            throw new IllegalArgumentException("Your account request was declined by the Administrator.");
         }
 
         clearFailedAttempts(normalizedEmail);
         return issueTokens(user);
+    }
+
+    @Transactional
+    public java.util.Map<String, String> requestReactivation(String email, String reason) {
+        String normalizedEmail = email.trim().toLowerCase();
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new IllegalArgumentException("No account found for email: " + normalizedEmail));
+        if (!"REMOVED".equals(user.getApprovalStatus()) && !"REACTIVATION_REQUESTED".equals(user.getApprovalStatus())) {
+            throw new IllegalArgumentException("Account is not in a removed state.");
+        }
+        user.setApprovalStatus("REACTIVATION_REQUESTED");
+        userRepository.save(user);
+        if (otpEmailService != null) {
+            otpEmailService.sendAdminReactivationRequestEmail(
+                    adminEmail,
+                    user.getFullName(),
+                    user.getEmail(),
+                    user.getRole().name(),
+                    reason
+            );
+        }
+        return java.util.Map.of(
+                "status", "REACTIVATION_REQUESTED",
+                "message", "Reactivation request emailed to Administrator (" + adminEmail + "). You can sign in once approved."
+        );
     }
 
     @Transactional(readOnly = true)

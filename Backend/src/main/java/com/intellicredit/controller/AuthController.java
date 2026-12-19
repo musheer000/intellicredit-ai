@@ -57,6 +57,15 @@ public class AuthController {
         return Map.of("status", "password_reset_success");
     }
 
+    @PostMapping("/request-reactivation")
+    public Map<String, String> requestReactivation(@RequestBody Map<String, String> body) {
+        String email = body.get("email");
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email is required.");
+        }
+        return authService.requestReactivation(email, body.get("reason"));
+    }
+
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);

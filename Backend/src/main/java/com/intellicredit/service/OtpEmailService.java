@@ -144,6 +144,40 @@ public class OtpEmailService {
         }
     }
 
+    public void sendAdminReactivationRequestEmail(String adminEmail, String userName, String userEmail, String role, String reason) {
+        String safeReason = (reason == null || reason.isBlank()) ? "No reason provided." : reason.trim().replace("<", "&lt;").replace(">", "&gt;");
+        String subject = "IntelliCredit AI — Account Reactivation Request: " + userEmail;
+        String html = """
+                <div style="font-family: 'Segoe UI', Arial, sans-serif; background:#0b0b0e; color:#f5f5f7; padding:32px; max-width:540px; margin:0 auto; border-radius:16px; border:1px solid #2b2b36;">
+                  <h2 style="margin:0 0 8px; color:#e6c36a;">Account Reactivation Request</h2>
+                  <p style="color:#d1d5db; font-size:14px; line-height:1.6;">
+                    A previously removed user has requested to reactivate their IntelliCredit AI account:
+                  </p>
+                  <div style="background:#141418; border:1px solid #e6c36a; border-radius:12px; padding:16px; margin:16px 0; font-size:14px;">
+                    <div><strong>Name:</strong> %s</div>
+                    <div><strong>Email:</strong> %s</div>
+                    <div><strong>Role:</strong> %s</div>
+                    <div><strong>Reason:</strong> %s</div>
+                  </div>
+                  <p style="color:#9ca3af; font-size:12px;">
+                    Sign in to the <strong>Admin Console</strong> at <a href="https://intellicredit-ai-psi.vercel.app" style="color:#e6c36a;">intellicredit-ai-psi.vercel.app</a> and go to <strong>Admin &amp; Telemetry</strong> to Approve or Decline this request.
+                  </p>
+                </div>
+                """.formatted(userName, userEmail, role, safeReason);
+        try {
+            if (mailWebhookUrl != null && !mailWebhookUrl.isBlank()) {
+                restClient.post()
+                        .uri(mailWebhookUrl.trim())
+                        .body(Map.of("to", adminEmail, "subject", subject, "html", html))
+                        .retrieve()
+                        .toBodilessEntity();
+            }
+        } catch (Exception ex) {
+            log.warn("Admin reactivation email failed for {}: {}", userEmail, ex.getMessage());
+            throw new IllegalStateException("Unable to notify Administrator by email right now.");
+        }
+    }
+
     private void dispatchHtmlEmail(String purpose, String toEmail, String name, String otp) {
         boolean hasWebhook = mailWebhookUrl != null && !mailWebhookUrl.isBlank();
         if (!hasWebhook && (mailSender == null || mailPassword == null || mailPassword.isBlank())) {
