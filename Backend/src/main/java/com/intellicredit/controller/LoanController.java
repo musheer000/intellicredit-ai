@@ -221,6 +221,14 @@ public class LoanController {
         return loanService.cancelLoan(id, auth.getName());
     }
 
+    @PostMapping("/{id}/submit-documents")
+    public LoanResponse submitApplicantDocuments(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body,
+            Authentication auth) {
+        return loanService.submitApplicantDocuments(id, body.get("documentNotes"), auth.getName());
+    }
+
     @GetMapping("/{id}/audit")
     public List<AuditLogResponse> getAuditLogs(@PathVariable Long id, Authentication auth) {
         return loanService.getAuditLogsForActor(id, auth);

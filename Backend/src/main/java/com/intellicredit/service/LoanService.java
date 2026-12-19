@@ -246,6 +246,44 @@ public class LoanService {
 
     @Transactional
     @CacheEvict(value = "loans", key = "#loanId")
+    public LoanResponse submitApplicantDocuments(Long loanId, String documentNotes, String actorEmail) {
+        if (documentNotes == null || documentNotes.isBlank()) {
+            throw new IllegalArgumentException("Please provide document details or statement text.");
+        }
+        LoanApplication loan = loanRepository.findByIdWithUsers(loanId)
+                .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + loanId));
+
+        if (!loan.getApplicant().getEmail().equalsIgnoreCase(actorEmail)) {
+            throw new AccessDeniedException("Only the applicant can submit documents for this application");
+        }
+        if (loan.getStatus() == LoanStatus.APPROVED || loan.getStatus() == LoanStatus.REJECTED || loan.getStatus() == LoanStatus.CANCELLED) {
+            throw new IllegalArgumentException("Cannot submit documents for a finalized loan (" + loan.getStatus() + ")");
+        }
+
+        String existing = loan.getDocumentText() != null ? loan.getDocumentText() : "";
+        String combined = (existing.isBlank() ? "" : existing + "\n\n--- APPLICANT SUPPLEMENTAL DOCS ---\n") + documentNotes.trim();
+        loan.setDocumentText(combined.length() > 5000 ? combined.substring(combined.length() - 5000) : combined);
+
+        if (loan.getStatus() == LoanStatus.DOCUMENT_VERIFICATION) {
+            loan.setStatus(LoanStatus.UNDER_REVIEW);
+        }
+        loan = loanRepository.save(loan);
+
+        auditLogRepository.save(new AuditLog(
+                loanId, actorEmail, "APPLICANT_DOCS_SUBMITTED",
+                "Applicant submitted supplemental KYC/GST/Bank documents"
+        ));
+
+        eventProducer.publishLoanEvent(new LoanEvent(
+                loanId, "APPLICANT_DOCS_SUBMITTED", loan.getStatus(), actorEmail,
+                "Applicant uploaded requested documents for Loan #" + loanId, Instant.now()
+        ));
+
+        return toResponse(loan);
+    }
+
+    @Transactional
+    @CacheEvict(value = "loans", key = "#loanId")
     public LoanResponse saveAiInsights(Long loanId, String extractedData, String summary, String actorEmail) {
         LoanApplication loan = loanRepository.findByIdWithUsers(loanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + loanId));

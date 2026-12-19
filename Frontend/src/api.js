@@ -74,6 +74,8 @@ export const api = {
     request(`/loans/${id}/auto-decision`, { method: 'POST', token }),
   cancelLoan: (id, token) =>
     request(`/loans/${id}/cancel`, { method: 'PATCH', token }),
+  submitApplicantDocuments: (id, documentNotes, token) =>
+    request(`/loans/${id}/submit-documents`, { method: 'POST', body: { documentNotes }, token }),
   analyzeLoan: (id, documentText, token) =>
     request(`/ai/loans/${id}/analyze`, { method: 'POST', body: { documentText }, token }),
   getAuditLogs: (id, token) => request(`/loans/${id}/audit`, { token }),

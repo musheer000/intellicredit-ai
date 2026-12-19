@@ -103,6 +103,14 @@ export default function App() {
     deviationJustification: '',
   });
   const [workbenchBusy, setWorkbenchBusy] = useState(false);
+  const [applicantDocsText, setApplicantDocsText] = useState('');
+  const [applicantDocsBusy, setApplicantDocsBusy] = useState(false);
+  const [readinessChecklist, setReadinessChecklist] = useState({
+    kyc: true,
+    bankStmt: true,
+    gstItr: true,
+    collateral: false,
+  });
   const [sampleMemo, setSampleMemo] = useState(null);
   const [sampleMemoOpen, setSampleMemoOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -1442,7 +1450,7 @@ export default function App() {
           </div>
         </div>
         <div className="user-pill">
-          <button type="button" className="ghost small" onClick={toggleCurrency} title="Switch display currency (1 USD = ₹84)">
+          <button type="button" className="ghost small" onClick={toggleCurrency} title="Switch display format">
             {currency === 'INR' ? '₹ INR' : '$ USD'}
           </button>
           <button type="button" className="ghost small" onClick={toggleTheme}>
@@ -1689,6 +1697,38 @@ export default function App() {
                 </button>
               </div>
             </form>
+            {!isStaff && (
+              <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong>Applicant Pre-Qualification &amp; Document Readiness</strong>
+                  <span className="role-chip">
+                    Readiness: {Object.values(readinessChecklist).filter(Boolean).length * 25}%
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', marginTop: '0.5rem', fontSize: '0.82rem' }}>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={readinessChecklist.kyc} onChange={(e) => setReadinessChecklist({ ...readinessChecklist, kyc: e.target.checked })} style={{ width: 'auto' }} /> PAN / KYC Ready
+                  </label>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={readinessChecklist.bankStmt} onChange={(e) => setReadinessChecklist({ ...readinessChecklist, bankStmt: e.target.checked })} style={{ width: 'auto' }} /> 6-Mo Bank Statement
+                  </label>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={readinessChecklist.gstItr} onChange={(e) => setReadinessChecklist({ ...readinessChecklist, gstItr: e.target.checked })} style={{ width: 'auto' }} /> GST-3B / ITR
+                  </label>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={readinessChecklist.collateral} onChange={(e) => setReadinessChecklist({ ...readinessChecklist, collateral: e.target.checked })} style={{ width: 'auto' }} /> Collateral Valuation
+                  </label>
+                </div>
+                {loanValidation.valid && (
+                  <div style={{ marginTop: '0.45rem', fontSize: '0.81rem', color: 'var(--muted)' }}>
+                    Max 50% FOIR Monthly Capacity: <strong>{formatMoney((Number(form.annualIncome) / 12) * 0.5)}/mo</strong> •{' '}
+                    Pre-Screen: <strong style={{ color: loanValidation.estDti <= 43 && Number(form.creditScore) >= 680 ? 'var(--emerald)' : 'var(--gold)' }}>
+                      {loanValidation.estDti <= 43 && Number(form.creditScore) >= 680 ? 'HIGH APPROVAL ODDS' : 'UNDERWRITER REVIEW LIKELY'}
+                    </strong>
+                  </div>
+                )}
+              </div>
+            )}
             {simulation && (
               <div className="ai-box" style={{ marginTop: '1rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -1935,7 +1975,71 @@ export default function App() {
             )}
             {selectedLoan.decisionNotes && (
               <div className="preview-bar" style={{ marginBottom: '0.75rem' }}>
-                <strong>Underwriter Decision Note:</strong> {selectedLoan.decisionNotes}
+                <strong>Officer / Underwriter Note:</strong> {selectedLoan.decisionNotes}
+              </div>
+            )}
+            {!isStaff && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
+                  <strong>Live Application Stage Tracker</strong>
+                  <span className={`badge ${selectedLoan.status}`}>{selectedLoan.status}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem', fontSize: '0.79rem' }}>
+                  <div style={{ padding: '0.45rem 0.6rem', border: '1px solid var(--emerald)', borderRadius: '6px' }}>
+                    <div style={{ fontWeight: 600 }}>1. Submitted</div>
+                    <div style={{ color: 'var(--muted)' }}>AI Pre-Screen &amp; Risk Shield Done</div>
+                  </div>
+                  <div style={{ padding: '0.45rem 0.6rem', border: `1px solid ${selectedLoan.assignedOfficerName || selectedLoan.status !== 'SUBMITTED' ? 'var(--gold)' : 'var(--border)'}`, borderRadius: '6px' }}>
+                    <div style={{ fontWeight: 600 }}>2. Loan Officer</div>
+                    <div style={{ color: 'var(--muted)' }}>{selectedLoan.assignedOfficerName ? `Officer: ${selectedLoan.assignedOfficerName}` : 'Pending Assignment / Verification'}</div>
+                  </div>
+                  <div style={{ padding: '0.45rem 0.6rem', border: `1px solid ${selectedLoan.status === 'UNDER_REVIEW' || selectedLoan.status === 'APPROVED' || selectedLoan.status === 'REJECTED' ? 'var(--gold)' : 'var(--border)'}`, borderRadius: '6px' }}>
+                    <div style={{ fontWeight: 600 }}>3. Underwriter</div>
+                    <div style={{ color: 'var(--muted)' }}>{selectedLoan.status === 'UNDER_REVIEW' ? 'Active Risk & Policy Review' : selectedLoan.status === 'APPROVED' || selectedLoan.status === 'REJECTED' ? 'Review Completed' : 'Awaiting Officer Forward'}</div>
+                  </div>
+                  <div style={{ padding: '0.45rem 0.6rem', border: `1px solid ${selectedLoan.status === 'APPROVED' ? 'var(--emerald)' : selectedLoan.status === 'REJECTED' ? '#f87171' : 'var(--border)'}`, borderRadius: '6px' }}>
+                    <div style={{ fontWeight: 600 }}>4. Final Decision</div>
+                    <div style={{ color: 'var(--muted)' }}>{selectedLoan.status === 'APPROVED' ? 'Sanctioned — Download KFS' : selectedLoan.status === 'REJECTED' ? 'Declined' : 'Pending Final Sign-off'}</div>
+                  </div>
+                </div>
+                {(selectedLoan.status === 'SUBMITTED' || selectedLoan.status === 'DOCUMENT_VERIFICATION' || selectedLoan.status === 'UNDER_REVIEW') && (
+                  <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)' }}>
+                    <label>
+                      {selectedLoan.status === 'DOCUMENT_VERIFICATION'
+                        ? 'Action Required: Submit Requested KYC / GST / Bank Documents'
+                        : 'Upload Supplemental Financial or KYC Documents for Loan Officer'}
+                    </label>
+                    <textarea
+                      rows="2"
+                      placeholder="Paste GST-3B summary, ITR details, or bank statement notes for your Loan Officer..."
+                      value={applicantDocsText}
+                      onChange={(e) => setApplicantDocsText(e.target.value)}
+                    />
+                    <div className="btn-row">
+                      <button
+                        type="button"
+                        className="gold small"
+                        disabled={applicantDocsBusy || !applicantDocsText.trim()}
+                        onClick={async () => {
+                          setApplicantDocsBusy(true);
+                          try {
+                            const updated = await api.submitApplicantDocuments(selectedLoan.id, applicantDocsText, auth.token);
+                            setSelectedLoan(updated);
+                            setApplicantDocsText('');
+                            setNotice(`Supplemental documents submitted for Loan #${updated.id}. Loan Officer & Underwriter notified.`);
+                            await loadLoans();
+                          } catch (err) {
+                            setError(err.message);
+                          } finally {
+                            setApplicantDocsBusy(false);
+                          }
+                        }}
+                      >
+                        {applicantDocsBusy ? 'Submitting...' : 'Submit Documents to Loan Officer'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             {isStaff && (
