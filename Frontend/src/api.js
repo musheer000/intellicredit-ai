@@ -87,6 +87,10 @@ export const api = {
     request('/loans/indian-compliance-check', { method: 'POST', body: payload, token }),
   comparePrepayment: (payload, token) =>
     request('/loans/prepayment-compare', { method: 'POST', body: payload, token }),
+  getSampleMemo: () => request('/loans/sample-memo', { timeoutMs: 20000 }),
+  getAppraisal: (id, token) => request(`/loans/${id}/appraisal`, { token }),
+  runAppraisal: (id, payload, token) =>
+    request(`/loans/${id}/appraisal`, { method: 'POST', body: payload, token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>

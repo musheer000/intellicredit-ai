@@ -46,7 +46,7 @@ public class SecurityConfig {
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
-                .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/register-staff", "/api/auth/request-reactivation", "/api/auth/send-register-otp", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/refresh", "/api/auth/logout", "/api/feedback", "/api/ai/market-rates", "/error", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/health").permitAll()
+                .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/register-staff", "/api/auth/request-reactivation", "/api/auth/send-register-otp", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/refresh", "/api/auth/logout", "/api/feedback", "/api/ai/market-rates", "/api/loans/sample-memo", "/error", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .anyRequest().authenticated()
             )

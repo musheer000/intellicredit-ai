@@ -8,6 +8,7 @@ import com.intellicredit.security.SsrfGuard;
 import com.intellicredit.service.AmortizationEngine;
 import com.intellicredit.service.AutoUnderwritingService;
 import com.intellicredit.service.CounterOfferEngine;
+import com.intellicredit.service.CreditAppraisalEngine;
 import com.intellicredit.service.ExpectedLossEngine;
 import com.intellicredit.service.IdempotencyService;
 import com.intellicredit.service.IndianBankingComplianceService;
@@ -36,6 +37,7 @@ public class LoanController {
     private final ResilientMlGateway resilientMlGateway;
     private final IndianBankingComplianceService indianComplianceService;
     private final CounterOfferEngine counterOfferEngine;
+    private final CreditAppraisalEngine creditAppraisalEngine;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -48,6 +50,7 @@ public class LoanController {
             ResilientMlGateway resilientMlGateway,
             IndianBankingComplianceService indianComplianceService,
             CounterOfferEngine counterOfferEngine,
+            CreditAppraisalEngine creditAppraisalEngine,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -58,6 +61,7 @@ public class LoanController {
         this.resilientMlGateway = resilientMlGateway;
         this.indianComplianceService = indianComplianceService;
         this.counterOfferEngine = counterOfferEngine;
+        this.creditAppraisalEngine = creditAppraisalEngine;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -133,13 +137,59 @@ public class LoanController {
             @PathVariable Long id,
             @Valid @RequestBody DecisionRequest request,
             Authentication auth) {
+        boolean isOfficerOnly = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_LOAN_OFFICER".equals(a.getAuthority()))
+                && auth.getAuthorities().stream().noneMatch(a -> "ROLE_UNDERWRITER".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
+        if (isOfficerOnly && (request.status() == LoanStatus.APPROVED || request.status() == LoanStatus.REJECTED)) {
+            throw new org.springframework.security.access.AccessDeniedException("Final sanction or decline requires an Underwriter or Admin.");
+        }
         return loanService.decideLoan(id, request, auth.getName());
     }
 
     @PostMapping("/{id}/auto-decision")
-    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('UNDERWRITER', 'ADMIN')")
     public LoanResponse autoDecideLoan(@PathVariable Long id, Authentication auth) {
         return autoUnderwritingService.evaluateAndDecide(id, auth.getName());
+    }
+
+    @GetMapping("/sample-memo")
+    public CreditAppraisalEngine.AppraisalReport getSampleCreditMemo() {
+        return creditAppraisalEngine.buildSamplePublicMemo();
+    }
+
+    @PostMapping("/{id}/appraisal")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public CreditAppraisalEngine.AppraisalReport runCreditAppraisal(
+            @PathVariable Long id,
+            @RequestBody CreditAppraisalEngine.AppraisalRequest request,
+            Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return creditAppraisalEngine.evaluate(loan, request);
+    }
+
+    @GetMapping("/{id}/appraisal")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public Map<String, Object> getDefaultAppraisal(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        Map<String, Object> defaults = creditAppraisalEngine.defaultRequestFromLoan(loan);
+        CreditAppraisalEngine.AppraisalRequest req = new CreditAppraisalEngine.AppraisalRequest(
+                ((Number) defaults.get("ebitdaUsd")).doubleValue(),
+                ((Number) defaults.get("annualDebtServiceUsd")).doubleValue(),
+                ((Number) defaults.get("annualInterestExpenseUsd")).doubleValue(),
+                ((Number) defaults.get("totalOutsideLiabilitiesUsd")).doubleValue(),
+                ((Number) defaults.get("tangibleNetWorthUsd")).doubleValue(),
+                ((Number) defaults.get("gstTurnoverUsd")).doubleValue(),
+                ((Number) defaults.get("bankCreditsUsd")).doubleValue(),
+                ((Number) defaults.get("itrIncomeUsd")).doubleValue(),
+                "MACHINERY",
+                loan.requestedAmount().doubleValue() * 1.4,
+                true,
+                true,
+                0,
+                "",
+                "Maintain DSCR >= 1.25x & submit quarterly GST-3B"
+        );
+        return Map.of("defaults", defaults, "report", creditAppraisalEngine.evaluate(loan, req));
     }
 
     @PatchMapping("/{id}/cancel")

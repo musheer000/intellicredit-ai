@@ -73,6 +73,27 @@ export default function App() {
   const [mlIntel, setMlIntel] = useState(null);
   const [rbiKfs, setRbiKfs] = useState(null);
   const [counterOffer, setCounterOffer] = useState(null);
+  const [appraisalData, setAppraisalData] = useState(null);
+  const [appraisalForm, setAppraisalForm] = useState({
+    ebitdaUsd: 70000,
+    annualDebtServiceUsd: 16000,
+    annualInterestExpenseUsd: 3500,
+    totalOutsideLiabilitiesUsd: 55000,
+    tangibleNetWorthUsd: 90000,
+    gstTurnoverUsd: 240000,
+    bankCreditsUsd: 234000,
+    itrIncomeUsd: 238000,
+    collateralType: 'MACHINERY',
+    collateralMarketValueUsd: 50000,
+    cersaiRegistered: true,
+    titleClear: true,
+    overdueDays: 0,
+    deviationNotes: '',
+    covenantNotes: 'Maintain DSCR >= 1.25x & submit quarterly GST-3B',
+  });
+  const [editableMemo, setEditableMemo] = useState('');
+  const [sampleMemo, setSampleMemo] = useState(null);
+  const [sampleMemoOpen, setSampleMemoOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
   const [simulation, setSimulation] = useState(null);
   const [gqlSim, setGqlSim] = useState(null);
@@ -97,6 +118,7 @@ export default function App() {
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
+  const canDecide = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
   const isAdmin = auth && auth.role === 'ADMIN';
 
   const authErrors = useMemo(() => {
@@ -609,8 +631,18 @@ export default function App() {
       setRbiKfs(kfs);
       setCounterOffer(co);
       if (isStaff) {
-        const sim = await api.getRiskSimulation(loan.id, auth.token);
+        const [sim, appRes] = await Promise.all([
+          api.getRiskSimulation(loan.id, auth.token),
+          api.getAppraisal(loan.id, auth.token).catch(() => null),
+        ]);
         setRiskSim(sim);
+        if (appRes?.report) {
+          setAppraisalData(appRes.report);
+          setEditableMemo(appRes.report.creditMemoDraft || '');
+          if (appRes.defaults) {
+            setAppraisalForm((prev) => ({ ...prev, ...appRes.defaults }));
+          }
+        }
       }
     } catch (err) {
       setError(err.message);
@@ -717,9 +749,16 @@ export default function App() {
             <div className="brand-mark">IC</div>
             <div>
               <h1>IntelliCredit</h1>
-              <span className="topbar-sub">Private Credit &amp; Underwriting Desk</span>
+              <span className="topbar-sub">Credit Appraisal &amp; Underwriting Desk</span>
             </div>
           </div>
+          <nav className="nav-links" aria-label="Landing sections">
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How it works</a>
+            <a href="#roles">Roles</a>
+            <a href="#faq">FAQ</a>
+            <a href="#contact">Contact</a>
+          </nav>
           <div className="user-pill">
             <button
               type="button"
@@ -751,12 +790,12 @@ export default function App() {
           <section className="welcome-hero">
             <span className="welcome-badge">
               <span className="live-dot" />
-              Live Real-Time Credit &amp; Underwriting Desk
+              Human-in-the-Loop Credit Appraisal &amp; RBI KFS Desk
             </span>
             <h2 className="welcome-title">crafted for the<br />creditworthy.</h2>
             <p className="welcome-sub">
-              Experience transparent, real-time credit decisions in seconds instead of weeks. Know your exact eligibility,
-              monthly affordability, regulatory protections, and tailored restructuring options before you commit.
+              Standardize financial spreading, verify GST-Bank-ITR consistency, compute DSCR &amp; Basel III risk, and draft
+              auditable credit memos in seconds—while human Loan Officers and Underwriters retain final sign-off.
             </p>
             <div className="btn-row" style={{ marginTop: 0 }}>
               <button
@@ -769,27 +808,37 @@ export default function App() {
               <button
                 type="button"
                 className="secondary"
-                onClick={() => { setPortalType('applicant'); setAuthMode('register'); setError(''); setAuthInfo(''); setOtpSent(false); setAuthModalOpen(true); }}
+                onClick={async () => {
+                  try {
+                    const memo = sampleMemo || await api.getSampleMemo();
+                    setSampleMemo(memo);
+                    setSampleMemoOpen(true);
+                  } catch {
+                    setPortalType('applicant');
+                    setAuthMode('register');
+                    setAuthModalOpen(true);
+                  }
+                }}
               >
-                Create Applicant Account
+                View Sample Credit Memo
               </button>
             </div>
             <div className="welcome-stats">
               <div className="welcome-stat">
-                <div className="welcome-stat-val">&lt; 15 sec</div>
-                <div className="welcome-stat-lbl">Instant Risk Assessment</div>
+                <div className="welcome-stat-val">0.796 AUC</div>
+                <div className="welcome-stat-lbl">Calibrated ML Scoring (2,500-Loan Set)</div>
               </div>
               <div className="welcome-stat">
-                <div className="welcome-stat-val">100% Clear</div>
-                <div className="welcome-stat-lbl">Zero Hidden Charges</div>
+                <div className="welcome-stat-val">GST • Bank • ITR</div>
+                <div className="welcome-stat-lbl">Cross-Statement Reconciliation</div>
               </div>
               <div className="welcome-stat">
-                <div className="welcome-stat-val">3 Options</div>
-                <div className="welcome-stat-lbl">Smart Counter-Offers</div>
+                <div className="welcome-stat-val">RBI KFS</div>
+                <div className="welcome-stat-lbl">FOIR, PSL &amp; 3-Day Cooling-Off</div>
               </div>
               <div className="welcome-stat">
-                <div className="welcome-stat-val">4 Desks</div>
-                <div className="welcome-stat-lbl">Unified Live Workflow</div>
+                <div className="welcome-stat-val">4 Roles</div>
+                <div className="welcome-stat-lbl">Maker-Checker Governance</div>
               </div>
             </div>
           </section>
@@ -801,56 +850,116 @@ export default function App() {
               className="hero-visual-img"
             />
             <div className="hero-visual-caption">
-              <span><span className="live-dot" />Real-Time Approval &amp; Risk Preview</span>
-              <span style={{ color: 'var(--gold)', fontWeight: 600 }}>Instant Eligibility</span>
+              <span><span className="live-dot" />Spreading, Ratios &amp; Human-Reviewed Credit Memo</span>
+              <span style={{ color: 'var(--gold)', fontWeight: 600 }}>100% Auditable</span>
             </div>
           </section>
         </main>
 
-        <section className="feedback-section">
-          <div className="compare-card">
-            <strong style={{ fontSize: '0.95rem' }}>Why Choose IntelliCredit Over Legacy Lending?</strong>
-            <div className="compare-grid">
-              <div className="compare-col">
-                <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--muted)' }}>Traditional Banking</div>
-                <div>• Days or weeks for loan approval</div>
-                <div>• Opaque fees &amp; hidden fine print</div>
-                <div>• Flat rejection with zero guidance</div>
-                <div>• Disconnected manual paperwork</div>
+        <section id="how-it-works" className="landing-section">
+          <h3 className="section-heading">From Application to Committee-Ready Credit Memo in 4 Steps</h3>
+          <p className="section-sub">Solving slow manual spreading, GST/bank mismatch blind spots, inconsistent memos, and opaque rejections.</p>
+          <div className="grid-4">
+            <div className="info-tile">
+              <h4>1. Upload &amp; Extract</h4>
+              <p>Applicants submit facility details, financial statements, PAN/Aadhaar, and bureau scores with idempotency protection.</p>
+            </div>
+            <div className="info-tile">
+              <h4>2. Spread &amp; Reconcile</h4>
+              <p>Loan Officers spread EBITDA, debt service, DSCR, ICR, TOL/TNW, and cross-check GST vs Bank Credits vs ITR.</p>
+            </div>
+            <div className="info-tile">
+              <h4>3. Score &amp; Stress Test</h4>
+              <p>Explainable ML PD drivers, 3 macro stress scenarios, Basel III VaR, and 3 Counter-Offer options run automatically.</p>
+            </div>
+            <div className="info-tile">
+              <h4>4. Human Review &amp; KFS</h4>
+              <p>Loan Officers edit the Credit Memo &amp; covenants; Underwriters sign off final sanction with downloadable INR RBI KFS.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="features" className="feedback-section">
+          <div className="welcome-pillars">
+            <div className="welcome-pillar">
+              <img src="/images/cartoon-instant-loan.jpg" alt="Instant Origination" className="pillar-img" />
+              <div className="welcome-pillar-title">Cash Flow &amp; Spreading</div>
+              <div className="welcome-pillar-desc">
+                Instant DSCR, ICR, TOL/TNW, EMI stress testing, and Prepayment Foreclosure savings before sanction.
               </div>
-              <div className="compare-col highlight">
-                <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--gold)' }}>IntelliCredit Experience</div>
-                <div>• Real-time scoring &amp; instant executive brief</div>
-                <div>• Full Key Fact Statement before signing</div>
-                <div>• 3 tailored Counter-Offer restructuring options</div>
-                <div>• Live 4-role desk &amp; interactive policy copilot</div>
+            </div>
+            <div className="welcome-pillar">
+              <img src="/images/cartoon-risk-engine.jpg" alt="Smart Counter-Offer Engine" className="pillar-img" />
+              <div className="welcome-pillar-title">Fraud, ML &amp; Counter-Offers</div>
+              <div className="welcome-pillar-desc">
+                Detects GST vs bank mismatches, flags anomalies, explains score drivers, and structures 3 Counter-Offers.
+              </div>
+            </div>
+            <div className="welcome-pillar">
+              <img src="/images/cartoon-rbi-trust.jpg" alt="Regulatory Trust & KFS" className="pillar-img" />
+              <div className="welcome-pillar-title">RBI KFS &amp; Security Perfection</div>
+              <div className="welcome-pillar-desc">
+                Tracks collateral haircuts, LTV, CERSAI/ROC charge status, SMA early warnings, and full RBI KFS disclosures.
               </div>
             </div>
           </div>
         </section>
 
-        <section className="feedback-section">
-          <div className="welcome-pillars">
-            <div className="welcome-pillar">
-              <img src="/images/cartoon-instant-loan.jpg" alt="Instant Origination" className="pillar-img" />
-              <div className="welcome-pillar-title">Why It Is Useful</div>
-              <div className="welcome-pillar-desc">
-                Simulate EMIs, rate-hike resilience, and default risk upfront so borrowers and lenders agree with complete confidence.
+        <section id="roles" className="landing-section">
+          <h3 className="section-heading">Maker-Checker Role Responsibilities</h3>
+          <p className="section-sub">Strict separation of duties—no single user can originate, appraise, and self-approve a facility.</p>
+          <div className="grid-4">
+            <div className="info-tile">
+              <h4>Applicant</h4>
+              <p>• Simulate EMI, ML Credit Coach &amp; Foreclosure savings<br />• Scan statements &amp; verify PAN/Aadhaar KYC<br />• Submit applications &amp; view RBI KFS</p>
+            </div>
+            <div className="info-tile">
+              <h4>Loan Officer</h4>
+              <p>• Collect KYC &amp; assign cases<br />• Run DSCR/ICR spreading, GST-Bank-ITR reconciliation, Collateral Haircut &amp; CERSAI checks<br />• Draft Credit Memo &amp; flag SMA early warnings</p>
+            </div>
+            <div className="info-tile">
+              <h4>Underwriter</h4>
+              <p>• Review Basel III ECL, 99% VaR &amp; RAROC<br />• Validate policy compliance &amp; deviations<br />• Final Sanction, Decline &amp; STP Sign-Off</p>
+            </div>
+            <div className="info-tile">
+              <h4>Sole Admin</h4>
+              <p>• Approve or decline Officer &amp; Underwriter signups<br />• Remove inactive/bad profiles &amp; handle reactivation emails<br />• Monitor JVM telemetry &amp; system health</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="landing-section">
+          <div className="compare-card">
+            <strong style={{ fontSize: '0.95rem' }}>Human-in-the-Loop &amp; Supported Data Sources</strong>
+            <div className="compare-grid">
+              <div className="compare-col">
+                <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--gold)' }}>Supported Data &amp; Integrations</div>
+                <div>• GST Returns (GSTR-3B / turnover reconciliation)</div>
+                <div>• Bank Statements (credits, cashflow &amp; anomaly scan)</div>
+                <div>• ITR &amp; Audited Financials (EBITDA, TOL/TNW, DSCR)</div>
+                <div>• Credit Bureau (CIBIL/FICO) &amp; Live Market FX/Repo</div>
+              </div>
+              <div className="compare-col highlight">
+                <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--gold)' }}>Governance &amp; Privacy Guarantee</div>
+                <div>• AI assists with extraction, ratios &amp; memo drafting—never approves blindly</div>
+                <div>• Every score displays exact log-odds risk drivers</div>
+                <div>• Immutable compliance audit ledger &amp; 256-bit JWT revocation</div>
+                <div>• Built for Banks, NBFCs, MSME Lenders &amp; Credit Analysts</div>
               </div>
             </div>
-            <div className="welcome-pillar">
-              <img src="/images/cartoon-risk-engine.jpg" alt="Smart Counter-Offer Engine" className="pillar-img" />
-              <div className="welcome-pillar-title">Unique Advantages</div>
-              <div className="welcome-pillar-desc">
-                Never a blind decline — get clear score drivers, 3 macro stress scenarios, and instant restructuring paths.
-              </div>
+          </div>
+        </section>
+
+        <section id="faq" className="landing-section">
+          <h3 className="section-heading">Frequently Asked Questions</h3>
+          <div className="grid-2">
+            <div className="faq-item">
+              <strong>Does AI approve or reject loans automatically without human review?</strong>
+              <p>No. AI structures financial ratios, reconciles GST/bank figures, and drafts the Credit Memo, while human Loan Officers and Underwriters hold final sanction authority.</p>
             </div>
-            <div className="welcome-pillar">
-              <img src="/images/cartoon-rbi-trust.jpg" alt="Regulatory Trust & KFS" className="pillar-img" />
-              <div className="welcome-pillar-title">Regulatory Trust</div>
-              <div className="welcome-pillar-desc">
-                Built-in Key Fact Statement (KFS), Priority Sector tagging, 3-day cooling-off protection, and tamper-proof audit logs.
-              </div>
+            <div className="faq-item">
+              <strong>How are Loan Officers &amp; Underwriters onboarded securely?</strong>
+              <p>Staff members register through the separate Staff Portal with Email OTP verification and remain locked until the Sole Administrator approves their account.</p>
             </div>
           </div>
         </section>
@@ -1229,7 +1338,50 @@ export default function App() {
             </div>
           </div>
         </section>
-        <footer className="founder-footer">
+        {sampleMemoOpen && sampleMemo && (
+          <div className="auth-modal-backdrop" onClick={() => setSampleMemoOpen(false)}>
+            <div className="card auth-modal-card wide" onClick={(e) => e.stopPropagation()}>
+              <div className="card-header">
+                <h3 style={{ margin: 0 }}>Sample Credit Appraisal Memorandum (CAM)</h3>
+                <button type="button" className="ghost small" onClick={() => setSampleMemoOpen(false)}>✕ Close</button>
+              </div>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                <span className="fraud-pill CLEAR">DSCR: {sampleMemo.dscr}x</span>
+                <span className="fraud-pill CLEAR">ICR: {sampleMemo.icr}x</span>
+                <span className="role-chip">Rating: {sampleMemo.internalRating}</span>
+                <span className="role-chip">{sampleMemo.earningsQualityVerdict}</span>
+                <span className="role-chip">LTV: {sampleMemo.ltvPercent}%</span>
+              </div>
+              <pre className="ai-box" style={{ marginTop: 0, maxHeight: '340px', overflowY: 'auto' }}>{sampleMemo.creditMemoDraft}</pre>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="gold small"
+                  onClick={() => {
+                    const blob = new Blob([sampleMemo.creditMemoDraft], { type: 'text/plain;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'intellicredit-sample-credit-memo.txt';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  Download Sample Memo (.txt)
+                </button>
+                <button
+                  type="button"
+                  className="secondary small"
+                  onClick={() => { setSampleMemoOpen(false); setPortalType('applicant'); setAuthMode('register'); setAuthModalOpen(true); }}
+                >
+                  Request Demo / Create Account
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <footer id="contact" className="founder-footer">
           <div className="founder-card">
             <div>
               <div className="kpi-label" style={{ marginBottom: '0.25rem' }}>About Us &amp; Founder</div>
@@ -1683,11 +1835,15 @@ export default function App() {
                               </button>
                             )}
                             <button className="small" disabled={busy} onClick={() => handleAnalyze(loan)}>AI Brief</button>
-                            {(loan.status === 'SUBMITTED' || loan.status === 'UNDER_REVIEW') && (
+                            {canDecide && (loan.status === 'SUBMITTED' || loan.status === 'UNDER_REVIEW') && (
                               <button className="gold small" disabled={busy} onClick={() => handleAutoDecide(loan.id)}>Auto-Decide</button>
                             )}
-                            <button className="success small" onClick={() => handleDecision(loan.id, 'APPROVED')}>Approve</button>
-                            <button className="danger small" onClick={() => handleDecision(loan.id, 'REJECTED')}>Decline</button>
+                            {canDecide && (
+                              <>
+                                <button className="success small" onClick={() => handleDecision(loan.id, 'APPROVED')}>Approve</button>
+                                <button className="danger small" onClick={() => handleDecision(loan.id, 'REJECTED')}>Decline</button>
+                              </>
+                            )}
                           </>
                         )}
                       </div>
@@ -1770,13 +1926,111 @@ export default function App() {
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.9rem', alignItems: 'center' }}>
                 <input
                   style={{ flex: 1, minWidth: '220px' }}
-                  placeholder="Enter underwriting rationale (e.g. Approved per POL-CR-101 & POL-DTI-204)..."
+                  placeholder={canDecide ? 'Enter underwriting rationale (e.g. Approved per POL-CR-101)...' : 'Enter Loan Officer appraisal / document verification note...'}
                   value={decisionNoteInput}
                   onChange={(e) => setDecisionNoteInput(e.target.value)}
                 />
-                <button className="success small" onClick={() => handleDecision(selectedLoan.id, 'APPROVED', decisionNoteInput)}>Approve</button>
                 <button className="secondary small" onClick={() => handleDecision(selectedLoan.id, 'DOCUMENT_VERIFICATION', decisionNoteInput)}>Request Docs</button>
-                <button className="danger small" onClick={() => handleDecision(selectedLoan.id, 'REJECTED', decisionNoteInput)}>Decline</button>
+                <button className="secondary small" onClick={() => handleDecision(selectedLoan.id, 'UNDER_REVIEW', decisionNoteInput)}>Forward to Underwriter</button>
+                {canDecide && (
+                  <>
+                    <button className="success small" onClick={() => handleDecision(selectedLoan.id, 'APPROVED', decisionNoteInput)}>Approve</button>
+                    <button className="danger small" onClick={() => handleDecision(selectedLoan.id, 'REJECTED', decisionNoteInput)}>Decline</button>
+                  </>
+                )}
+              </div>
+            )}
+            {isStaff && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
+                  <strong>Loan Officer Credit Appraisal: Spreading, GST-Bank-ITR &amp; Collateral</strong>
+                  {appraisalData && (
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <span className={`fraud-pill ${appraisalData.dscr >= 1.25 ? 'CLEAR' : 'HIGH_FRAUD_RISK'}`}>DSCR {appraisalData.dscr}x</span>
+                      <span className="role-chip">ICR {appraisalData.icr}x • TOL/TNW {appraisalData.tolToTnw}x</span>
+                      <span className={`fraud-pill ${appraisalData.gstBankVariancePct <= 15 ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                        {appraisalData.earningsQualityVerdict} ({appraisalData.gstBankVariancePct}%)
+                      </span>
+                      <span className="role-chip">{appraisalData.earlyWarningStatus}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="form-row-2">
+                  <div>
+                    <label>EBITDA ($)</label>
+                    <input type="number" value={appraisalForm.ebitdaUsd} onChange={(e) => setAppraisalForm({ ...appraisalForm, ebitdaUsd: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <label>Annual Debt Service ($)</label>
+                    <input type="number" value={appraisalForm.annualDebtServiceUsd} onChange={(e) => setAppraisalForm({ ...appraisalForm, annualDebtServiceUsd: Number(e.target.value) })} />
+                  </div>
+                </div>
+                <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                  <div>
+                    <label>GST Turnover ($)</label>
+                    <input type="number" value={appraisalForm.gstTurnoverUsd} onChange={(e) => setAppraisalForm({ ...appraisalForm, gstTurnoverUsd: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <label>Bank Credits ($) vs ITR ($)</label>
+                    <div className="otp-inline-row">
+                      <input type="number" value={appraisalForm.bankCreditsUsd} onChange={(e) => setAppraisalForm({ ...appraisalForm, bankCreditsUsd: Number(e.target.value) })} placeholder="Bank" />
+                      <input type="number" value={appraisalForm.itrIncomeUsd} onChange={(e) => setAppraisalForm({ ...appraisalForm, itrIncomeUsd: Number(e.target.value) })} placeholder="ITR" />
+                    </div>
+                  </div>
+                </div>
+                <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                  <div>
+                    <label>Collateral Type &amp; Market Value ($)</label>
+                    <div className="otp-inline-row">
+                      <select value={appraisalForm.collateralType} onChange={(e) => setAppraisalForm({ ...appraisalForm, collateralType: e.target.value })}>
+                        <option value="MACHINERY">MACHINERY (35% haircut)</option>
+                        <option value="PROPERTY">PROPERTY (25% haircut)</option>
+                        <option value="LIQUID_FD">LIQUID_FD (10% haircut)</option>
+                        <option value="NONE">UNSECURED</option>
+                      </select>
+                      <input type="number" value={appraisalForm.collateralMarketValueUsd} onChange={(e) => setAppraisalForm({ ...appraisalForm, collateralMarketValueUsd: Number(e.target.value) })} />
+                    </div>
+                  </div>
+                  <div>
+                    <label>Early Warning (DPD) &amp; Security Perfection</label>
+                    <div className="otp-inline-row">
+                      <input type="number" min="0" value={appraisalForm.overdueDays} onChange={(e) => setAppraisalForm({ ...appraisalForm, overdueDays: Number(e.target.value) })} placeholder="DPD days" />
+                      <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem' }}>
+                        <input type="checkbox" checked={appraisalForm.cersaiRegistered} onChange={(e) => setAppraisalForm({ ...appraisalForm, cersaiRegistered: e.target.checked })} style={{ width: 'auto' }} /> CERSAI
+                      </label>
+                      <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem' }}>
+                        <input type="checkbox" checked={appraisalForm.titleClear} onChange={(e) => setAppraisalForm({ ...appraisalForm, titleClear: e.target.checked })} style={{ width: 'auto' }} /> Title Clear
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="gold small"
+                    onClick={async () => {
+                      try {
+                        const rep = await api.runAppraisal(selectedLoan.id, appraisalForm, auth.token);
+                        setAppraisalData(rep);
+                        setEditableMemo(rep.creditMemoDraft);
+                        setNotice(`Credit Appraisal & CAM updated for Loan #${selectedLoan.id} (${rep.internalRating}).`);
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Recompute Spreading &amp; Generate Credit Memo
+                  </button>
+                </div>
+                {editableMemo && (
+                  <div style={{ marginTop: '0.65rem' }}>
+                    <label>Editable Credit Appraisal Memorandum (CAM)</label>
+                    <textarea rows="8" value={editableMemo} onChange={(e) => setEditableMemo(e.target.value)} />
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: '0.25rem' }}>
+                      {appraisalData?.humanReviewStatement}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             {riskSim && (
