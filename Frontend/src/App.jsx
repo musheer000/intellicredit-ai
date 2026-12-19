@@ -64,6 +64,9 @@ export default function App() {
   const [statementResult, setStatementResult] = useState(null);
   const [kycInput, setKycInput] = useState({ pan: 'ABCDE1234F', aadhaar: '999941057058' });
   const [kycResult, setKycResult] = useState(null);
+  const [extraMonthly, setExtraMonthly] = useState(250);
+  const [prepayResult, setPrepayResult] = useState(null);
+  const [playgroundCo, setPlaygroundCo] = useState(null);
   const [staffForm, setStaffForm] = useState({ fullName: '', email: '', password: '', role: 'LOAN_OFFICER', phoneNumber: '', city: '', employeeId: '' });
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedLoan, setSelectedLoan] = useState(null);
@@ -2150,6 +2153,129 @@ export default function App() {
                 </div>
               )}
             </section>
+
+            <div className="grid-2">
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>Prepayment &amp; Foreclosure Savings</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  See how much interest and time you save by paying an extra monthly amount on your loan.
+                </p>
+                <label>Extra Monthly Payment ({formatMoney(extraMonthly)}/mo)</label>
+                <input
+                  type="range"
+                  min="50"
+                  max="2000"
+                  step="50"
+                  value={extraMonthly}
+                  onChange={(e) => setExtraMonthly(Number(e.target.value))}
+                />
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="gold"
+                    onClick={async () => {
+                      try {
+                        const res = await api.comparePrepayment({
+                          requestedAmount: Number(form.requestedAmount),
+                          termMonths: Number(form.termMonths),
+                          aprPercent: 8.5,
+                          extraMonthlyPayment: extraMonthly,
+                        }, auth.token);
+                        setPrepayResult(res);
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Calculate Foreclosure Savings
+                  </button>
+                </div>
+                {prepayResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                    <div>
+                      <strong>Standard ({form.termMonths}m):</strong> EMI {formatMoney(prepayResult.baseEmiUsd)}/mo • Interest {formatMoney(prepayResult.baseTotalInterestUsd)}
+                    </div>
+                    <div style={{ marginTop: '0.35rem', color: 'var(--emerald)' }}>
+                      <strong>With +{formatMoney(extraMonthly)}/mo:</strong> Finish in <strong>{prepayResult.acceleratedMonths} months</strong> ({prepayResult.monthsSaved} months early) • Save{' '}
+                      <strong>{formatMoney(prepayResult.interestSavedUsd)}</strong> in interest!
+                    </div>
+                    <div style={{ marginTop: '0.35rem', fontSize: '0.81rem', color: 'var(--muted)' }}>
+                      Or extend to {prepayResult.extendedTermMonths}m for lower EMI: {formatMoney(prepayResult.extendedEmiUsd)}/mo
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>Pre-Submission Counter-Offer &amp; Readiness</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Check your 4-point underwriting readiness and preview 3 smart restructuring options before applying.
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
+                  <span className={`fraud-pill ${Number(form.creditScore) >= 700 ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                    Score {form.creditScore} {Number(form.creditScore) >= 700 ? '✓ Prime' : '• Review'}
+                  </span>
+                  <span className={`fraud-pill ${loanValidation.estDti <= 43 ? 'CLEAR' : 'HIGH_FRAUD_RISK'}`}>
+                    DTI {loanValidation.estDti.toFixed(1)}% {loanValidation.estDti <= 43 ? '✓ <=43%' : '• High'}
+                  </span>
+                  <span className={`fraud-pill ${kycResult?.kyc?.panValid && kycResult?.kyc?.aadhaarValid ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                    KYC {kycResult?.kyc?.panValid && kycResult?.kyc?.aadhaarValid ? '✓ Verified' : '• Pending'}
+                  </span>
+                  <span className={`fraud-pill ${statementResult ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                    Statement {statementResult ? `✓ ${statementResult.readinessScore}/100` : '• Unscanned'}
+                  </span>
+                </div>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={async () => {
+                      try {
+                        const res = await api.previewCounterOffer({
+                          requestedAmount: Number(form.requestedAmount),
+                          termMonths: Number(form.termMonths),
+                          loanPurpose: form.loanPurpose,
+                          annualIncome: Number(form.annualIncome),
+                          creditScore: Number(form.creditScore),
+                          documentText: form.documentText,
+                        }, auth.token);
+                        setPlaygroundCo(res);
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Preview 3 Counter-Offers
+                  </button>
+                </div>
+                {playgroundCo?.options && (
+                  <div style={{ marginTop: '0.75rem', display: 'grid', gap: '0.45rem' }}>
+                    {playgroundCo.options.map((opt) => (
+                      <div key={opt.optionType} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.65rem', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '0.8rem' }}>
+                        <span>
+                          <strong>{opt.title}:</strong> {formatMoney(opt.suggestedAmountUsd)} • {opt.suggestedTermMonths}m (FOIR {opt.resultingFoirPercent}%)
+                        </span>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => {
+                            setForm((f) => ({
+                              ...f,
+                              requestedAmount: String(Math.round(Number(opt.suggestedAmountUsd))),
+                              termMonths: String(opt.suggestedTermMonths),
+                            }));
+                            setActiveTab('apply');
+                            setNotice(`Applied "${opt.title}" to your Credit Application.`);
+                          }}
+                        >
+                          Use
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         )}
 

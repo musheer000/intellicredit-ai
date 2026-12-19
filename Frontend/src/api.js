@@ -82,6 +82,8 @@ export const api = {
     request('/loans/counter-offer-preview', { method: 'POST', body: payload, token }),
   checkIndianCompliance: (payload, token) =>
     request('/loans/indian-compliance-check', { method: 'POST', body: payload, token }),
+  comparePrepayment: (payload, token) =>
+    request('/loans/prepayment-compare', { method: 'POST', body: payload, token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>

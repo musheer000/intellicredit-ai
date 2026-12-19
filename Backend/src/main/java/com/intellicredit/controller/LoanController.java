@@ -253,4 +253,45 @@ public class LoanController {
         String aadhaar = body.get("aadhaar") != null ? String.valueOf(body.get("aadhaar")) : "";
         return indianComplianceService.buildRbiPreview(amount, termMonths, purpose, creditScore, foir, apr, pan, aadhaar);
     }
+
+    @PostMapping("/prepayment-compare")
+    public Map<String, Object> comparePrepayment(@RequestBody Map<String, Object> body) {
+        double principal = Double.parseDouble(String.valueOf(body.getOrDefault("requestedAmount", "35000")));
+        int termMonths = Math.max(6, Integer.parseInt(String.valueOf(body.getOrDefault("termMonths", "36"))));
+        double apr = Double.parseDouble(String.valueOf(body.getOrDefault("aprPercent", "8.5")));
+        double extraMonthly = Math.max(0.0, Double.parseDouble(String.valueOf(body.getOrDefault("extraMonthlyPayment", "250"))));
+
+        double r = (apr / 100.0) / 12.0;
+        double factor = Math.pow(1.0 + r, termMonths);
+        double baseEmi = (principal * r * factor) / Math.max(1e-9, factor - 1.0);
+        double baseInterest = Math.max(0.0, baseEmi * termMonths - principal);
+
+        double bal = principal;
+        double accelInterest = 0.0;
+        int accelMonths = 0;
+        while (bal > 0.01 && accelMonths < termMonths * 2) {
+            double interest = bal * r;
+            double payment = Math.min(bal + interest, baseEmi + extraMonthly);
+            accelInterest += interest;
+            bal = bal + interest - payment;
+            accelMonths++;
+        }
+
+        int extTerm = Math.min(360, termMonths + 12);
+        double extFactor = Math.pow(1.0 + r, extTerm);
+        double extEmi = (principal * r * extFactor) / Math.max(1e-9, extFactor - 1.0);
+        double extInterest = Math.max(0.0, extEmi * extTerm - principal);
+
+        return Map.of(
+                "baseEmiUsd", Math.round(baseEmi * 100.0) / 100.0,
+                "baseTotalInterestUsd", Math.round(baseInterest * 100.0) / 100.0,
+                "acceleratedMonths", accelMonths,
+                "monthsSaved", Math.max(0, termMonths - accelMonths),
+                "acceleratedTotalInterestUsd", Math.round(accelInterest * 100.0) / 100.0,
+                "interestSavedUsd", Math.round(Math.max(0.0, baseInterest - accelInterest) * 100.0) / 100.0,
+                "extendedTermMonths", extTerm,
+                "extendedEmiUsd", Math.round(extEmi * 100.0) / 100.0,
+                "extendedTotalInterestUsd", Math.round(extInterest * 100.0) / 100.0
+        );
+    }
 }
