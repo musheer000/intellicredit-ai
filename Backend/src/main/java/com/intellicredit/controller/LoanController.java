@@ -13,6 +13,7 @@ import com.intellicredit.service.ExpectedLossEngine;
 import com.intellicredit.service.IdempotencyService;
 import com.intellicredit.service.IndianBankingComplianceService;
 import com.intellicredit.service.LoanService;
+import com.intellicredit.service.UnderwriterDecisionEngine;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ public class LoanController {
     private final IndianBankingComplianceService indianComplianceService;
     private final CounterOfferEngine counterOfferEngine;
     private final CreditAppraisalEngine creditAppraisalEngine;
+    private final UnderwriterDecisionEngine underwriterDecisionEngine;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -51,6 +53,7 @@ public class LoanController {
             IndianBankingComplianceService indianComplianceService,
             CounterOfferEngine counterOfferEngine,
             CreditAppraisalEngine creditAppraisalEngine,
+            UnderwriterDecisionEngine underwriterDecisionEngine,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -62,6 +65,7 @@ public class LoanController {
         this.indianComplianceService = indianComplianceService;
         this.counterOfferEngine = counterOfferEngine;
         this.creditAppraisalEngine = creditAppraisalEngine;
+        this.underwriterDecisionEngine = underwriterDecisionEngine;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -190,6 +194,26 @@ public class LoanController {
                 "Maintain DSCR >= 1.25x & submit quarterly GST-3B"
         );
         return Map.of("defaults", defaults, "report", creditAppraisalEngine.evaluate(loan, req));
+    }
+
+    @GetMapping("/{id}/underwriter-workbench")
+    @PreAuthorize("hasAnyRole('UNDERWRITER', 'ADMIN')")
+    public UnderwriterDecisionEngine.WorkbenchReport getDefaultUnderwriterWorkbench(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "DEEP_DIVE") String mode,
+            Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return underwriterDecisionEngine.evaluate(loan, underwriterDecisionEngine.defaultRequest(loan, mode));
+    }
+
+    @PostMapping("/{id}/underwriter-workbench")
+    @PreAuthorize("hasAnyRole('UNDERWRITER', 'ADMIN')")
+    public UnderwriterDecisionEngine.WorkbenchReport runUnderwriterWorkbench(
+            @PathVariable Long id,
+            @RequestBody UnderwriterDecisionEngine.WorkbenchRequest request,
+            Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return underwriterDecisionEngine.evaluate(loan, request);
     }
 
     @PatchMapping("/{id}/cancel")

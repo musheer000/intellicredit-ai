@@ -16,4 +16,7 @@ public interface MlServiceClient {
 
     @PostExchange("/ml/credit-coach")
     Map<String, Object> creditCoach(@RequestBody Map<String, Object> payload);
+
+    @PostExchange("/ml/underwriter-deep-dive")
+    Map<String, Object> underwriterDeepDive(@RequestBody Map<String, Object> payload);
 }

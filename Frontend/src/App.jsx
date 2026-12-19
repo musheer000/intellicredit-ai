@@ -92,6 +92,17 @@ export default function App() {
     covenantNotes: 'Maintain DSCR >= 1.25x & submit quarterly GST-3B',
   });
   const [editableMemo, setEditableMemo] = useState('');
+  const [workbenchMode, setWorkbenchMode] = useState('DEEP_DIVE');
+  const [workbenchData, setWorkbenchData] = useState(null);
+  const [workbenchForm, setWorkbenchForm] = useState({
+    kycVerified: true,
+    incomeDocsVerified: true,
+    bankStatementVerified: true,
+    sectorName: 'Precision Manufacturing & MSME',
+    borrowerGroupExposureUsd: 45000,
+    deviationJustification: '',
+  });
+  const [workbenchBusy, setWorkbenchBusy] = useState(false);
   const [sampleMemo, setSampleMemo] = useState(null);
   const [sampleMemoOpen, setSampleMemoOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -631,9 +642,10 @@ export default function App() {
       setRbiKfs(kfs);
       setCounterOffer(co);
       if (isStaff) {
-        const [sim, appRes] = await Promise.all([
+        const [sim, appRes, wbRes] = await Promise.all([
           api.getRiskSimulation(loan.id, auth.token),
           api.getAppraisal(loan.id, auth.token).catch(() => null),
+          canDecide ? api.getUnderwriterWorkbench(loan.id, workbenchMode, auth.token).catch(() => null) : Promise.resolve(null),
         ]);
         setRiskSim(sim);
         if (appRes?.report) {
@@ -642,6 +654,10 @@ export default function App() {
           if (appRes.defaults) {
             setAppraisalForm((prev) => ({ ...prev, ...appRes.defaults }));
           }
+        }
+        if (wbRes) {
+          setWorkbenchData(wbRes);
+          setWorkbenchForm((prev) => ({ ...prev, borrowerGroupExposureUsd: Number(loan.requestedAmount) || prev.borrowerGroupExposureUsd }));
         }
       }
     } catch (err) {
@@ -2031,6 +2047,145 @@ export default function App() {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+            {canDecide && workbenchData && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem', borderColor: 'rgba(212, 168, 83, 0.45)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
+                  <div>
+                    <strong>Underwriter Decision Studio (AI/ML &amp; Policy Workbench)</strong>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                      ML Source: {workbenchData.mlSource} • Recommended Action: <strong>{workbenchData.recommendedAction}</strong>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className={workbenchMode === 'STANDARD' ? 'gold small' : 'ghost small'}
+                      onClick={async () => {
+                        setWorkbenchMode('STANDARD');
+                        setWorkbenchBusy(true);
+                        try {
+                          const rep = await api.runUnderwriterWorkbench(selectedLoan.id, { ...appraisalForm, ...workbenchForm, mode: 'STANDARD' }, auth.token);
+                          setWorkbenchData(rep);
+                        } catch (err) { setError(err.message); } finally { setWorkbenchBusy(false); }
+                      }}
+                    >
+                      Standard Review (Core)
+                    </button>
+                    <button
+                      type="button"
+                      className={workbenchMode === 'DEEP_DIVE' ? 'gold small' : 'ghost small'}
+                      onClick={async () => {
+                        setWorkbenchMode('DEEP_DIVE');
+                        setWorkbenchBusy(true);
+                        try {
+                          const rep = await api.runUnderwriterWorkbench(selectedLoan.id, { ...appraisalForm, ...workbenchForm, mode: 'DEEP_DIVE' }, auth.token);
+                          setWorkbenchData(rep);
+                        } catch (err) { setError(err.message); } finally { setWorkbenchBusy(false); }
+                      }}
+                    >
+                      Deep-Dive Commercial (Advanced)
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.6rem' }}>
+                  <span className="role-chip">Facility: {workbenchData.recommendedFacilityType}</span>
+                  <span className="role-chip">Risk-Adj APR: {workbenchData.riskAdjustedAprPct}%</span>
+                  <span className="role-chip">ML PD: {workbenchData.mlBasePdPct}%</span>
+                  <span className="role-chip">RAROC: {workbenchData.rarocPercent}%</span>
+                  <span className={`fraud-pill ${workbenchData.committeeEscalationRequired ? 'REVIEW_REQUIRED' : 'CLEAR'}`}>
+                    {workbenchData.committeeEscalationRequired ? 'CREDIT COMMITTEE ESCALATION' : 'DELEGATED AUTHORITY OK'}
+                  </span>
+                </div>
+
+                <div className="form-row-2" style={{ marginBottom: '0.5rem' }}>
+                  <div>
+                    <label>Core Verification Checkboxes</label>
+                    <div className="otp-inline-row" style={{ marginTop: '0.25rem' }}>
+                      <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem' }}>
+                        <input type="checkbox" checked={workbenchForm.kycVerified} onChange={(e) => setWorkbenchForm({ ...workbenchForm, kycVerified: e.target.checked })} style={{ width: 'auto' }} /> KYC
+                      </label>
+                      <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem' }}>
+                        <input type="checkbox" checked={workbenchForm.incomeDocsVerified} onChange={(e) => setWorkbenchForm({ ...workbenchForm, incomeDocsVerified: e.target.checked })} style={{ width: 'auto' }} /> ITR/Income
+                      </label>
+                      <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem' }}>
+                        <input type="checkbox" checked={workbenchForm.bankStatementVerified} onChange={(e) => setWorkbenchForm({ ...workbenchForm, bankStatementVerified: e.target.checked })} style={{ width: 'auto' }} /> Bank Stmt
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label>Group Exposure ($) &amp; Exception Justification</label>
+                    <div className="otp-inline-row">
+                      <input type="number" value={workbenchForm.borrowerGroupExposureUsd} onChange={(e) => setWorkbenchForm({ ...workbenchForm, borrowerGroupExposureUsd: Number(e.target.value) })} placeholder="Group Exposure" />
+                      <input type="text" value={workbenchForm.deviationJustification} onChange={(e) => setWorkbenchForm({ ...workbenchForm, deviationJustification: e.target.value })} placeholder="Deviation rationale (if any)" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="btn-row" style={{ marginBottom: '0.6rem' }}>
+                  <button
+                    type="button"
+                    className="secondary small"
+                    disabled={workbenchBusy}
+                    onClick={async () => {
+                      setWorkbenchBusy(true);
+                      try {
+                        const rep = await api.runUnderwriterWorkbench(selectedLoan.id, { ...appraisalForm, ...workbenchForm, mode: workbenchMode }, auth.token);
+                        setWorkbenchData(rep);
+                        setNotice(`Underwriter ${workbenchMode} evaluation refreshed (${rep.recommendedAction}).`);
+                      } catch (err) { setError(err.message); } finally { setWorkbenchBusy(false); }
+                    }}
+                  >
+                    {workbenchBusy ? 'Running AI/ML...' : 'Re-Run Underwriter AI/ML'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => {
+                      setDecisionNoteInput(workbenchData.underwritingNoteDraft.slice(0, 480));
+                      setNotice('Underwriting rationale copied into Decision Note.');
+                    }}
+                  >
+                    Use Draft as Decision Note
+                  </button>
+                </div>
+
+                {Array.isArray(workbenchData.policyGates) && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.45rem', marginBottom: '0.6rem' }}>
+                    {workbenchData.policyGates.map((g) => (
+                      <div key={g.code} style={{ padding: '0.45rem 0.6rem', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '0.78rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
+                          <span>{g.code}</span>
+                          <span style={{ color: g.passed ? 'var(--emerald)' : '#f87171' }}>{g.passed ? 'PASS' : 'FLAG'}</span>
+                        </div>
+                        <div style={{ color: 'var(--muted)', marginTop: '0.15rem' }}>{g.detail}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {workbenchMode === 'DEEP_DIVE' && Array.isArray(workbenchData.stressMatrix) && workbenchData.stressMatrix.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.45rem', marginBottom: '0.6rem' }}>
+                    {workbenchData.stressMatrix.map((sc) => (
+                      <div key={sc.scenario} style={{ padding: '0.45rem 0.6rem', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '0.78rem' }}>
+                        <div style={{ fontWeight: 600 }}>{sc.scenario}</div>
+                        <div>Stressed DSCR: <strong>{sc.stressedDscr}x</strong> • PD: <strong>{sc.stressedPdPct}%</strong> ({sc.grade})</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {Array.isArray(workbenchData.forensicSignals) && workbenchData.forensicSignals.length > 0 && (
+                  <div style={{ fontSize: '0.79rem', color: 'var(--muted)', marginBottom: '0.45rem' }}>
+                    <strong>Forensic &amp; Anomaly Signals:</strong> {workbenchData.forensicSignals.join(' • ')}
+                  </div>
+                )}
+
+                <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                  {workbenchData.humanSignOffStatement}
+                </div>
               </div>
             )}
             {riskSim && (

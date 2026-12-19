@@ -91,6 +91,10 @@ export const api = {
   getAppraisal: (id, token) => request(`/loans/${id}/appraisal`, { token }),
   runAppraisal: (id, payload, token) =>
     request(`/loans/${id}/appraisal`, { method: 'POST', body: payload, token }),
+  getUnderwriterWorkbench: (id, mode, token) =>
+    request(`/loans/${id}/underwriter-workbench?mode=${encodeURIComponent(mode || 'DEEP_DIVE')}`, { token }),
+  runUnderwriterWorkbench: (id, payload, token) =>
+    request(`/loans/${id}/underwriter-workbench`, { method: 'POST', body: payload, token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>

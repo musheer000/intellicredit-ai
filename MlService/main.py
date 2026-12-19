@@ -283,3 +283,83 @@ def predict_pd(req: LoanMlRequest):
         stressTestScenarios=stress_results,
         anomaly=_run_anomaly(base_vec, req),
     )
+
+
+class UnderwriterDeepDiveRequest(LoanMlRequest):
+    ebitdaUsd: float = Field(default=50000.0, ge=0)
+    annualDebtServiceUsd: float = Field(default=15000.0, gt=0)
+    gstTurnoverUsd: float = Field(default=150000.0, ge=0)
+    bankCreditsUsd: float = Field(default=148000.0, ge=0)
+    itrIncomeUsd: float = Field(default=147000.0, ge=0)
+    collateralMarketValueUsd: float = Field(default=60000.0, ge=0)
+    lgdPct: float = Field(default=45.0, ge=5, le=95)
+
+
+@app.post("/ml/underwriter-deep-dive")
+def underwriter_deep_dive(req: UnderwriterDeepDiveRequest):
+    base_vec = _build_feature_vector(req)
+    base_pd = _predict_pd_pct(base_vec)
+    anomaly = _run_anomaly(base_vec, req)
+
+    # Forensic earnings variance (GST vs Bank vs ITR)
+    rev_max = max(req.gstTurnoverUsd, req.bankCreditsUsd, req.itrIncomeUsd, 1.0)
+    rev_min = min(req.gstTurnoverUsd, req.bankCreditsUsd, req.itrIncomeUsd)
+    earnings_variance_pct = round(((rev_max - rev_min) / rev_max) * 100.0, 2)
+
+    forensic_signals = []
+    if earnings_variance_pct > 15.0:
+        forensic_signals.append(f"Circular trading / round-tripping alert: {earnings_variance_pct}% GST-Bank-ITR divergence.")
+    if anomaly.isAnomaly:
+        forensic_signals.append(f"IsolationForest out-of-distribution anomaly (score={anomaly.anomalyScore:.3f}): {anomaly.reason}")
+    if req.debtToIncomeRatio > 45.0:
+        forensic_signals.append(f"Elevated FOIR/DTI ({req.debtToIncomeRatio:.1f}%) breaches prudent 45% threshold.")
+    if not forensic_signals:
+        forensic_signals.append("No forensic anomalies or circular trading flags detected by ML ensemble.")
+
+    # Risk-based pricing components (%)
+    cost_of_funds = 6.50
+    el_spread = round((base_pd / 100.0) * (req.lgdPct / 100.0) * 100.0, 2)
+    capital_charge = round(0.85 + (0.35 if base_pd > 5.0 else 0.0), 2)
+    target_margin = 1.75
+    recommended_apr = round(cost_of_funds + el_spread + capital_charge + target_margin, 2)
+
+    # 3-Scenario DSCR & PD stress tests
+    stress_matrix = []
+    specs = [
+        ("Base Case", 1.0, 0.0, 0.0),
+        ("Revenue Shock (-20% Rev / +200bps)", 0.80, 6.5, 0.02),
+        ("Severe Stagflation (-30% Rev / +350bps)", 0.70, 12.0, 0.035),
+    ]
+    for label, rev_mult, dti_add, rate_shock in specs:
+        s_vec = _build_feature_vector(req, income_mult=rev_mult, dti_add=dti_add)
+        s_pd = _predict_pd_pct(s_vec)
+        stressed_ebitda = req.ebitdaUsd * rev_mult
+        stressed_debt_service = req.annualDebtServiceUsd + (req.amount * rate_shock)
+        stressed_dscr = round(stressed_ebitda / max(stressed_debt_service, 1.0), 2)
+        stress_matrix.append({
+            "scenario": label,
+            "stressedDscr": stressed_dscr,
+            "stressedPdPct": s_pd,
+            "grade": _pd_to_grade(s_pd),
+            "passesDscr": stressed_dscr >= 1.15,
+        })
+
+    return {
+        "source": "python-ml-underwriter-ensemble",
+        "modelVersion": MODEL_VERSION,
+        "trainingAuc": TRAINING_AUC,
+        "basePdPct": base_pd,
+        "mlCreditGrade": _pd_to_grade(base_pd),
+        "earningsVariancePct": earnings_variance_pct,
+        "forensicSignals": forensic_signals,
+        "featureContributions": [fc.model_dump() for fc in _explain_features(base_vec)],
+        "pricingBreakdown": {
+            "costOfFundsPct": cost_of_funds,
+            "expectedLossSpreadPct": el_spread,
+            "capitalChargePct": capital_charge,
+            "targetMarginPct": target_margin,
+            "riskAdjustedAprPct": recommended_apr,
+        },
+        "stressMatrix": stress_matrix,
+        "anomaly": anomaly.model_dump(),
+    }
