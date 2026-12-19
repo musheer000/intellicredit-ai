@@ -42,17 +42,6 @@ public class DataInitializer {
                 }
             });
 
-            List<User> demoUsers = List.of(
-                    new User("Priya Nair (Loan Officer)", "officer@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.LOAN_OFFICER),
-                    new User("Marcus Vance (Underwriter)", "underwriter@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.UNDERWRITER),
-                    new User("Alex Rivera (Applicant)", "applicant@intellicredit.ai", passwordEncoder.encode("Password123!"), Role.APPLICANT)
-            );
-            for (User demo : demoUsers) {
-                if (userRepository.findByEmail(demo.getEmail()).isEmpty()) {
-                    userRepository.save(demo);
-                }
-            }
-
             if (policyRepository.count() == 0) {
                 List<PolicyDocument> defaults = policyRepository.saveAll(List.of(
                         new PolicyDocument(

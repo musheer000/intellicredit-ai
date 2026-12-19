@@ -3,6 +3,9 @@ package com.intellicredit.controller;
 import com.intellicredit.client.ResilientRiskGateway;
 import com.intellicredit.domain.Role;
 import com.intellicredit.domain.User;
+import com.intellicredit.repository.AuditLogRepository;
+import com.intellicredit.repository.FeedbackRepository;
+import com.intellicredit.repository.LoanApplicationRepository;
 import com.intellicredit.repository.UserRepository;
 import com.intellicredit.service.OtpEmailService;
 import io.micrometer.core.instrument.Counter;
@@ -19,6 +22,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -50,18 +54,27 @@ public class AdminController {
     private final MeterRegistry meterRegistry;
     private final ResilientRiskGateway resilientRiskGateway;
     private final OtpEmailService otpEmailService;
+    private final AuditLogRepository auditLogRepository;
+    private final LoanApplicationRepository loanRepository;
+    private final FeedbackRepository feedbackRepository;
 
     public AdminController(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
             ResilientRiskGateway resilientRiskGateway,
-            ObjectProvider<OtpEmailService> otpEmailServiceProvider) {
+            ObjectProvider<OtpEmailService> otpEmailServiceProvider,
+            ObjectProvider<AuditLogRepository> auditLogRepositoryProvider,
+            ObjectProvider<LoanApplicationRepository> loanRepositoryProvider,
+            ObjectProvider<FeedbackRepository> feedbackRepositoryProvider) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.meterRegistry = meterRegistryProvider.getIfAvailable();
         this.resilientRiskGateway = resilientRiskGateway;
         this.otpEmailService = otpEmailServiceProvider.getIfAvailable();
+        this.auditLogRepository = auditLogRepositoryProvider.getIfAvailable();
+        this.loanRepository = loanRepositoryProvider.getIfAvailable();
+        this.feedbackRepository = feedbackRepositoryProvider.getIfAvailable();
     }
 
     @GetMapping("/users")
@@ -182,5 +195,33 @@ public class AdminController {
         if (meterRegistry == null) return 0.0;
         Counter c = meterRegistry.find(name).counter();
         return c != null ? c.count() : 0.0;
+    }
+
+    @PostMapping("/reset-data")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public Map<String, Object> resetAllNonAdminData() {
+        long deletedAudits = auditLogRepository != null ? auditLogRepository.count() : 0;
+        if (auditLogRepository != null) auditLogRepository.deleteAllInBatch();
+
+        long deletedLoans = loanRepository != null ? loanRepository.count() : 0;
+        if (loanRepository != null) loanRepository.deleteAllInBatch();
+
+        long deletedFeedback = feedbackRepository != null ? feedbackRepository.count() : 0;
+        if (feedbackRepository != null) feedbackRepository.deleteAllInBatch();
+
+        List<User> nonAdmins = userRepository.findAll().stream()
+                .filter(u -> u.getRole() != Role.ADMIN)
+                .toList();
+        userRepository.deleteAllInBatch(nonAdmins);
+
+        return Map.of(
+                "status", "RESET_COMPLETE",
+                "deletedAuditLogs", deletedAudits,
+                "deletedLoans", deletedLoans,
+                "deletedFeedback", deletedFeedback,
+                "deletedUsers", nonAdmins.size(),
+                "remainingUsers", userRepository.count()
+        );
     }
 }
