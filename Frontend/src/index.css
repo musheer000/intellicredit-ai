@@ -1065,10 +1065,32 @@ button.gold:hover:not(:disabled) {
 
 .auth-modal-card {
   width: 100%;
-  max-width: 450px;
+  max-width: 460px;
   max-height: 92vh;
   overflow-y: auto;
   position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 195, 106, 0.35) transparent;
+}
+
+.auth-modal-card.wide {
+  max-width: 660px;
+}
+
+.otp-inline-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.otp-inline-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.otp-inline-row button {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Responsive Breakpoints (must come after base rules) */

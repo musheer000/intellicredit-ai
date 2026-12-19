@@ -859,7 +859,7 @@ export default function App() {
 
         {authModalOpen && (
           <div className="auth-modal-backdrop" onClick={() => setAuthModalOpen(false)}>
-            <div className="card auth-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className={`card auth-modal-card ${authMode === 'register' ? 'wide' : ''}`} onClick={(e) => e.stopPropagation()}>
               <div className="card-header" style={{ marginBottom: '0.5rem' }}>
                 <h3 style={{ margin: 0, fontSize: '1.2rem' }}>
                   {portalType === 'admin'
@@ -904,18 +904,33 @@ export default function App() {
             {authInfo && <div className="alert success" style={{ marginBottom: '0.75rem' }}>{authInfo}</div>}
 
             <form onSubmit={handleAuthSubmit} noValidate>
-              {authMode === 'register' && (
+              {authMode === 'register' ? (
                 <>
-                  <label>Full Name</label>
-                  <input
-                    className={authErrors.fullName ? 'input-invalid' : ''}
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Alex Rivera"
-                  />
-                  {authErrors.fullName && <div className="field-error">{authErrors.fullName}</div>}
+                  <div className="form-row-2">
+                    <div>
+                      <label>Full Name</label>
+                      <input
+                        className={authErrors.fullName ? 'input-invalid' : ''}
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Alex Rivera"
+                      />
+                      {authErrors.fullName && <div className="field-error">{authErrors.fullName}</div>}
+                    </div>
+                    <div>
+                      <label>Work or Personal Email</label>
+                      <input
+                        type="email"
+                        className={email && authErrors.email ? 'input-invalid' : ''}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@company.com"
+                      />
+                      {email && authErrors.email && <div className="field-error">{authErrors.email}</div>}
+                    </div>
+                  </div>
 
-                  <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                  <div className="form-row-2" style={{ marginTop: '0.25rem' }}>
                     <div>
                       <label>Phone Number</label>
                       <input
@@ -933,8 +948,9 @@ export default function App() {
                       />
                     </div>
                   </div>
+
                   {portalType === 'staff' ? (
-                    <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                    <div className="form-row-2" style={{ marginTop: '0.25rem' }}>
                       <div>
                         <label>Staff Role</label>
                         <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)}>
@@ -952,7 +968,7 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    <div className="form-row-2" style={{ marginTop: '0.35rem' }}>
+                    <div className="form-row-2" style={{ marginTop: '0.25rem' }}>
                       <div>
                         <label>Employment Type</label>
                         <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
@@ -972,45 +988,76 @@ export default function App() {
                       </div>
                     </div>
                   )}
-                </>
-              )}
 
-              <label>Work or Personal Email</label>
-              <input
-                type="email"
-                className={email && authErrors.email ? 'input-invalid' : ''}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
-              />
-              {email && authErrors.email && <div className="field-error">{authErrors.email}</div>}
-
-              <label>{authMode === 'forgot' ? 'New Password' : 'Password'}</label>
-              <input
-                type="password"
-                className={password && authErrors.password ? 'input-invalid' : ''}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
-              />
-              {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
-
-              {(authMode === 'register' || authMode === 'forgot') && (
-                <div style={{ marginTop: '0.6rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label style={{ marginTop: 0 }}>6-Digit Email OTP</label>
-                    <button type="button" className="ghost small" onClick={handleSendOtp} disabled={busy}>
-                      {otpSent ? 'Resend OTP' : 'Send Email OTP'}
-                    </button>
+                  <div className="form-row-2" style={{ marginTop: '0.25rem' }}>
+                    <div>
+                      <label>Password</label>
+                      <input
+                        type="password"
+                        className={password && authErrors.password ? 'input-invalid' : ''}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Min 8 characters"
+                      />
+                      {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
+                    </div>
+                    <div>
+                      <label>6-Digit Email OTP</label>
+                      <div className="otp-inline-row">
+                        <input
+                          value={otp}
+                          onChange={(e) => setOtp(e.target.value)}
+                          placeholder="6-digit code"
+                          maxLength={6}
+                        />
+                        <button type="button" className="secondary small" onClick={handleSendOtp} disabled={busy}>
+                          {otpSent ? 'Resend' : 'Send OTP'}
+                        </button>
+                      </div>
+                      {otpSent && authErrors.otp && <div className="field-error">{authErrors.otp}</div>}
+                    </div>
                   </div>
+                </>
+              ) : (
+                <>
+                  <label>Work or Personal Email</label>
                   <input
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    placeholder="Enter 6-digit OTP from email"
-                    maxLength={6}
+                    type="email"
+                    className={email && authErrors.email ? 'input-invalid' : ''}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@company.com"
                   />
-                  {otpSent && authErrors.otp && <div className="field-error">{authErrors.otp}</div>}
-                </div>
+                  {email && authErrors.email && <div className="field-error">{authErrors.email}</div>}
+
+                  <label>{authMode === 'forgot' ? 'New Password' : 'Password'}</label>
+                  <input
+                    type="password"
+                    className={password && authErrors.password ? 'input-invalid' : ''}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                  />
+                  {password && authErrors.password && <div className="field-error">{authErrors.password}</div>}
+
+                  {authMode === 'forgot' && (
+                    <div style={{ marginTop: '0.5rem' }}>
+                      <label>6-Digit Email OTP</label>
+                      <div className="otp-inline-row">
+                        <input
+                          value={otp}
+                          onChange={(e) => setOtp(e.target.value)}
+                          placeholder="Enter 6-digit OTP from email"
+                          maxLength={6}
+                        />
+                        <button type="button" className="secondary small" onClick={handleSendOtp} disabled={busy}>
+                          {otpSent ? 'Resend' : 'Send OTP'}
+                        </button>
+                      </div>
+                      {otpSent && authErrors.otp && <div className="field-error">{authErrors.otp}</div>}
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="btn-row">
