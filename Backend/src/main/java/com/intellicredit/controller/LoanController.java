@@ -13,6 +13,7 @@ import com.intellicredit.service.ExpectedLossEngine;
 import com.intellicredit.service.IdempotencyService;
 import com.intellicredit.service.IndianBankingComplianceService;
 import com.intellicredit.service.LoanService;
+import com.intellicredit.service.StructuredCreditEvaluationService;
 import com.intellicredit.service.UnderwriterDecisionEngine;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -40,6 +41,7 @@ public class LoanController {
     private final CounterOfferEngine counterOfferEngine;
     private final CreditAppraisalEngine creditAppraisalEngine;
     private final UnderwriterDecisionEngine underwriterDecisionEngine;
+    private final StructuredCreditEvaluationService structuredEvaluationService;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -54,6 +56,7 @@ public class LoanController {
             CounterOfferEngine counterOfferEngine,
             CreditAppraisalEngine creditAppraisalEngine,
             UnderwriterDecisionEngine underwriterDecisionEngine,
+            StructuredCreditEvaluationService structuredEvaluationService,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -66,6 +69,7 @@ public class LoanController {
         this.counterOfferEngine = counterOfferEngine;
         this.creditAppraisalEngine = creditAppraisalEngine;
         this.underwriterDecisionEngine = underwriterDecisionEngine;
+        this.structuredEvaluationService = structuredEvaluationService;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -375,5 +379,10 @@ public class LoanController {
                 "extendedEmiUsd", Math.round(extEmi * 100.0) / 100.0,
                 "extendedTotalInterestUsd", Math.round(extInterest * 100.0) / 100.0
         );
+    }
+
+    @PostMapping("/evaluate-structured")
+    public StructuredCreditEvaluationService.EvaluationResult evaluateStructured(@RequestBody Map<String, Object> body) {
+        return structuredEvaluationService.evaluate(body, java.time.LocalDate.now());
     }
 }
