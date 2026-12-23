@@ -236,6 +236,18 @@ export default function App() {
   const [liveRates, setLiveRates] = useState(null);
   const [catalogueRole, setCatalogueRole] = useState('APPLICANT');
   const [roleGuideOpen, setRoleGuideOpen] = useState(false);
+  const [lifecycle, setLifecycle] = useState(null);
+  const [eSignName, setESignName] = useState('');
+  const [kfsAcceptedBox, setKfsAcceptedBox] = useState(true);
+  const [disbForm, setDisbForm] = useState({ bankAccount: '123456789012', ifscCode: 'HDFC0001234', preDisbursalConditionsMet: true });
+  const [payForm, setPayForm] = useState({ amount: '1500', paymentType: 'EMI' });
+  const [coAppForm, setCoAppForm] = useState({ fullName: '', relation: 'CO_APPLICANT', pan: '', creditScore: 735, consentGiven: true });
+  const [committeeForm, setCommitteeForm] = useState({ vote: 'APPROVE', rationale: '' });
+  const [dpdForm, setDpdForm] = useState({ daysPastDue: 0, notes: 'Account current' });
+  const [consents, setConsents] = useState([]);
+  const [grievances, setGrievances] = useState([]);
+  const [grievanceForm, setGrievanceForm] = useState({ subject: '', description: '' });
+  const [modelMonitoring, setModelMonitoring] = useState(null);
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
@@ -757,16 +769,19 @@ export default function App() {
     setRbiKfs(null);
     setCounterOffer(null);
     try {
-      const [logs, ml, kfs, co] = await Promise.all([
+      const [logs, ml, kfs, co, lc] = await Promise.all([
         api.getAuditLogs(loan.id, auth.token),
         api.getLoanMlIntelligence(loan.id, auth.token).catch(() => null),
         api.getRbiKfs(loan.id, auth.token).catch(() => null),
         api.getCounterOffer(loan.id, auth.token).catch(() => null),
+        api.getLifecycle(loan.id, auth.token).catch(() => null),
       ]);
       setAuditLogs(logs);
       setMlIntel(ml);
       setRbiKfs(kfs);
       setCounterOffer(co);
+      setLifecycle(lc);
+      setESignName(auth.fullName || '');
       if (isStaff) {
         const [sim, appRes, wbRes] = await Promise.all([
           api.getRiskSimulation(loan.id, auth.token),
@@ -1679,6 +1694,26 @@ export default function App() {
                 <button type="submit" className="gold small">Update Password</button>
               </div>
             </form>
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem' }}>ML Model Monitoring &amp; Drift Control</h3>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getModelMonitoring(auth.token).then(setModelMonitoring).catch(() => {})}
+                >
+                  Load Model Telemetry
+                </button>
+              </div>
+              {modelMonitoring && (
+                <div className="kpi-grid">
+                  <div className="kpi-card"><div className="kpi-label">Logged Decisions</div><div className="kpi-value">{modelMonitoring.totalDecisionsLogged}</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Approval Rate</div><div className="kpi-value">{modelMonitoring.approvalRatePct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Avg Predicted PD</div><div className="kpi-value">{modelMonitoring.averagePredictedPdPct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Drift Status</div><div className="kpi-value" style={{ fontSize: '0.9rem' }}>{modelMonitoring.driftStatus}</div></div>
+                </div>
+              )}
+            </div>
           </section>
         )}
         {error && (
@@ -1753,6 +1788,26 @@ export default function App() {
               <div className="kpi-label">Sanctioned Volume</div>
               <div className="kpi-value">{formatMoney(summary.totalApprovedVolume || 0)}</div>
             </div>
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem' }}>ML Model Monitoring &amp; Drift Control</h3>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getModelMonitoring(auth.token).then(setModelMonitoring).catch(() => {})}
+                >
+                  Load Model Telemetry
+                </button>
+              </div>
+              {modelMonitoring && (
+                <div className="kpi-grid">
+                  <div className="kpi-card"><div className="kpi-label">Logged Decisions</div><div className="kpi-value">{modelMonitoring.totalDecisionsLogged}</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Approval Rate</div><div className="kpi-value">{modelMonitoring.approvalRatePct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Avg Predicted PD</div><div className="kpi-value">{modelMonitoring.averagePredictedPdPct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Drift Status</div><div className="kpi-value" style={{ fontSize: '0.9rem' }}>{modelMonitoring.driftStatus}</div></div>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -1790,6 +1845,26 @@ export default function App() {
                 <strong>{gqlSnapshot.fraudAlertsDetected}</strong>
               </div>
             )}
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem' }}>ML Model Monitoring &amp; Drift Control</h3>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getModelMonitoring(auth.token).then(setModelMonitoring).catch(() => {})}
+                >
+                  Load Model Telemetry
+                </button>
+              </div>
+              {modelMonitoring && (
+                <div className="kpi-grid">
+                  <div className="kpi-card"><div className="kpi-label">Logged Decisions</div><div className="kpi-value">{modelMonitoring.totalDecisionsLogged}</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Approval Rate</div><div className="kpi-value">{modelMonitoring.approvalRatePct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Avg Predicted PD</div><div className="kpi-value">{modelMonitoring.averagePredictedPdPct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Drift Status</div><div className="kpi-value" style={{ fontSize: '0.9rem' }}>{modelMonitoring.driftStatus}</div></div>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -2655,6 +2730,244 @@ export default function App() {
                 </div>
               </div>
             )}
+            {lifecycle && (
+              <div className="ai-box" style={{ marginBottom: '0.9rem', borderColor: 'rgba(16, 185, 129, 0.35)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
+                  <strong>Loan Journey, Disbursement &amp; Compliance Lifecycle</strong>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <span className="role-chip">Sanction: {lifecycle.sanctionStatus}</span>
+                    <span className="role-chip">Disbursal: {lifecycle.disbursementStatus}</span>
+                    <span className="role-chip">Account: {lifecycle.accountState}</span>
+                    {lifecycle.slaBreached && <span className="fraud-pill HIGH_FRAUD_RISK">SLA BREACH (&gt;48h)</span>}
+                  </div>
+                </div>
+
+                {selectedLoan.status === 'APPROVED' && lifecycle.sanctionStatus === 'OFFERED' && !isStaff && (
+                  <div style={{ padding: '0.6rem', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '0.6rem' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.84rem', marginBottom: '0.35rem' }}>
+                      Sanction Offer Ready — Accept KFS &amp; e-Sign (Expires {lifecycle.sanctionExpiresAt ? new Date(lifecycle.sanctionExpiresAt).toLocaleDateString() : '14d'})
+                    </div>
+                    <div className="otp-inline-row">
+                      <input value={eSignName} onChange={(e) => setESignName(e.target.value)} placeholder="Type Full Name to e-Sign" />
+                      <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem' }}>
+                        <input type="checkbox" checked={kfsAcceptedBox} onChange={(e) => setKfsAcceptedBox(e.target.checked)} style={{ width: 'auto' }} /> Accept RBI KFS
+                      </label>
+                      <button
+                        type="button"
+                        className="gold small"
+                        onClick={async () => {
+                          try {
+                            const updated = await api.acceptSanction(selectedLoan.id, { eSignName, kfsAccepted: kfsAcceptedBox }, auth.token);
+                            setLifecycle(updated);
+                            setNotice('Sanction Letter & RBI KFS accepted via e-Sign.');
+                          } catch (err) { setError(err.message); }
+                        }}
+                      >
+                        Accept &amp; e-Sign
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isStaff && selectedLoan.status === 'APPROVED' && lifecycle.sanctionStatus === 'ACCEPTED' && lifecycle.disbursementStatus !== 'DISBURSED' && (
+                  <div style={{ padding: '0.6rem', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '0.6rem' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.84rem', marginBottom: '0.35rem' }}>Maker-Checker Disbursement Control</div>
+                    {lifecycle.disbursementStatus === 'PENDING' ? (
+                      <div className="otp-inline-row">
+                        <input value={disbForm.bankAccount} onChange={(e) => setDisbForm({ ...disbForm, bankAccount: e.target.value })} placeholder="Verified Bank A/C" />
+                        <input value={disbForm.ifscCode} onChange={(e) => setDisbForm({ ...disbForm, ifscCode: e.target.value.toUpperCase() })} placeholder="IFSC Code" />
+                        <button
+                          type="button"
+                          className="secondary small"
+                          onClick={async () => {
+                            try {
+                              const updated = await api.initiateDisbursement(selectedLoan.id, disbForm, auth.token);
+                              setLifecycle(updated);
+                              setNotice('Disbursement initiated by Maker. Awaiting Checker approval.');
+                            } catch (err) { setError(err.message); }
+                          }}
+                        >
+                          Maker: Initiate Payout
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.82rem' }}>
+                        <span>Initiated by <strong>{lifecycle.disbursementMakerEmail}</strong> to {lifecycle.maskedBankAccount} ({lifecycle.ifscCode})</span>
+                        {canDecide && (
+                          <button
+                            type="button"
+                            className="success small"
+                            onClick={async () => {
+                              try {
+                                const updated = await api.approveDisbursement(selectedLoan.id, auth.token);
+                                setLifecycle(updated);
+                                setNotice('Checker approved direct disbursement! Loan account is now ACTIVE.');
+                              } catch (err) { setError(err.message); }
+                            }}
+                          >
+                            Checker: Approve &amp; Disburse
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {lifecycle.accountState === 'ACTIVE' && (
+                  <div style={{ padding: '0.6rem', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '0.6rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.83rem', marginBottom: '0.45rem' }}>
+                      <span>Outstanding: <strong>{formatMoney(lifecycle.outstandingPrincipal)}</strong> • Total Paid: <strong>{formatMoney(lifecycle.totalPaid)}</strong></span>
+                      <span>e-Mandate: <strong>{lifecycle.emandateRegistered ? lifecycle.emandateRef : 'Not Registered'}</strong></span>
+                    </div>
+                    <div className="otp-inline-row">
+                      {!lifecycle.emandateRegistered && (
+                        <button
+                          type="button"
+                          className="secondary small"
+                          onClick={async () => {
+                            try {
+                              setLifecycle(await api.registerEmandate(selectedLoan.id, auth.token));
+                              setNotice('e-NACH auto-debit mandate registered.');
+                            } catch (err) { setError(err.message); }
+                          }}
+                        >
+                          Register e-Mandate
+                        </button>
+                      )}
+                      <input type="number" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} placeholder="Amount" />
+                      <select value={payForm.paymentType} onChange={(e) => setPayForm({ ...payForm, paymentType: e.target.value })}>
+                        <option value="EMI">Regular EMI</option>
+                        <option value="PART_PAYMENT">Part-Payment</option>
+                        <option value="FORECLOSURE">Full Foreclosure</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="gold small"
+                        onClick={async () => {
+                          try {
+                            setLifecycle(await api.recordPayment(selectedLoan.id, { amount: Number(payForm.amount), paymentType: payForm.paymentType }, auth.token));
+                            setNotice(`${payForm.paymentType} payment recorded.`);
+                          } catch (err) { setError(err.message); }
+                        }}
+                      >
+                        Pay Now
+                      </button>
+                      {!isStaff && (
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={async () => {
+                            try {
+                              setLifecycle(await api.exitCoolingOff(selectedLoan.id, 1, auth.token));
+                              setNotice('Exited under RBI Cooling-Off rule with proportionate APR and zero penalty.');
+                            } catch (err) { setError(err.message); }
+                          }}
+                        >
+                          RBI Cooling-Off Exit
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid-2">
+                  <div style={{ fontSize: '0.8rem' }}>
+                    <strong>Co-Applicants / Guarantors ({(lifecycle.coApplicants || []).length})</strong>
+                    <div className="otp-inline-row" style={{ marginTop: '0.3rem' }}>
+                      <input placeholder="Name" value={coAppForm.fullName} onChange={(e) => setCoAppForm({ ...coAppForm, fullName: e.target.value })} />
+                      <select value={coAppForm.relation} onChange={(e) => setCoAppForm({ ...coAppForm, relation: e.target.value })}>
+                        <option value="CO_APPLICANT">Co-Applicant</option>
+                        <option value="GUARANTOR">Guarantor</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={async () => {
+                          try {
+                            setLifecycle(await api.addCoApplicant(selectedLoan.id, coAppForm, auth.token));
+                            setCoAppForm({ ...coAppForm, fullName: '' });
+                            setNotice('Co-applicant / Guarantor added with consent.');
+                          } catch (err) { setError(err.message); }
+                        }}
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                  {isStaff && (
+                    <div style={{ fontSize: '0.8rem' }}>
+                      <strong>KYC/AML ({lifecycle.kycAmlStatus}) &amp; Collections ({lifecycle.collectionBucket})</strong>
+                      <div className="otp-inline-row" style={{ marginTop: '0.3rem' }}>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={async () => {
+                            try {
+                              setLifecycle(await api.screenKycAml(selectedLoan.id, { pan: 'ABCDE1234F', videoKycCompleted: true, pepOrSanctionHit: false }, auth.token));
+                              setNotice('PAN, Video KYC & Sanctions screening completed.');
+                            } catch (err) { setError(err.message); }
+                          }}
+                        >
+                          Run KYC/AML
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={async () => {
+                            try {
+                              setLifecycle(await api.runDocForensics(selectedLoan.id, { documentName: 'Uploaded Statement', contentText: selectedLoan.aiExtractedData || form.documentText, passwordProtected: true }, auth.token));
+                              setNotice('Document OCR, SHA-256 duplicate & tamper check completed.');
+                            } catch (err) { setError(err.message); }
+                          }}
+                        >
+                          Doc Forensics
+                        </button>
+                        <input type="number" min="0" style={{ width: '70px' }} value={dpdForm.daysPastDue} onChange={(e) => setDpdForm({ ...dpdForm, daysPastDue: Number(e.target.value) })} />
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={async () => {
+                            try {
+                              setLifecycle(await api.updateCollections(selectedLoan.id, dpdForm, auth.token));
+                              setNotice('Collections SMA/NPA bucket updated.');
+                            } catch (err) { setError(err.message); }
+                          }}
+                        >
+                          Update DPD
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {canDecide && (
+                  <div style={{ marginTop: '0.6rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border)', fontSize: '0.8rem' }}>
+                    <strong>Credit Committee Voting ({(lifecycle.committeeVotes || []).length} votes recorded)</strong>
+                    <div className="otp-inline-row" style={{ marginTop: '0.3rem' }}>
+                      <select value={committeeForm.vote} onChange={(e) => setCommitteeForm({ ...committeeForm, vote: e.target.value })}>
+                        <option value="APPROVE">Committee: APPROVE</option>
+                        <option value="REJECT">Committee: REJECT</option>
+                        <option value="DEFER">Committee: DEFER</option>
+                      </select>
+                      <input placeholder="Committee vote rationale..." value={committeeForm.rationale} onChange={(e) => setCommitteeForm({ ...committeeForm, rationale: e.target.value })} />
+                      <button
+                        type="button"
+                        className="secondary small"
+                        onClick={async () => {
+                          try {
+                            setLifecycle(await api.committeeVote(selectedLoan.id, committeeForm, auth.token));
+                            setCommitteeForm({ ...committeeForm, rationale: '' });
+                            setNotice('Credit Committee vote recorded.');
+                          } catch (err) { setError(err.message); }
+                        }}
+                      >
+                        Cast Vote
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {selectedLoan.aiSummary && (
               <div className="ai-box">
                 <strong>Executive Underwriting Brief:</strong>
@@ -2670,6 +2983,26 @@ export default function App() {
                 </li>
               ))}
             </ul>
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem' }}>ML Model Monitoring &amp; Drift Control</h3>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getModelMonitoring(auth.token).then(setModelMonitoring).catch(() => {})}
+                >
+                  Load Model Telemetry
+                </button>
+              </div>
+              {modelMonitoring && (
+                <div className="kpi-grid">
+                  <div className="kpi-card"><div className="kpi-label">Logged Decisions</div><div className="kpi-value">{modelMonitoring.totalDecisionsLogged}</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Approval Rate</div><div className="kpi-value">{modelMonitoring.approvalRatePct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Avg Predicted PD</div><div className="kpi-value">{modelMonitoring.averagePredictedPdPct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Drift Status</div><div className="kpi-value" style={{ fontSize: '0.9rem' }}>{modelMonitoring.driftStatus}</div></div>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -2696,6 +3029,26 @@ export default function App() {
               {liveEvents.length === 0 && (
                 <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
                   Monitoring live applications, document verifications, and risk alerts...
+                </div>
+              )}
+            </div>
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem' }}>ML Model Monitoring &amp; Drift Control</h3>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getModelMonitoring(auth.token).then(setModelMonitoring).catch(() => {})}
+                >
+                  Load Model Telemetry
+                </button>
+              </div>
+              {modelMonitoring && (
+                <div className="kpi-grid">
+                  <div className="kpi-card"><div className="kpi-label">Logged Decisions</div><div className="kpi-value">{modelMonitoring.totalDecisionsLogged}</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Approval Rate</div><div className="kpi-value">{modelMonitoring.approvalRatePct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Avg Predicted PD</div><div className="kpi-value">{modelMonitoring.averagePredictedPdPct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Drift Status</div><div className="kpi-value" style={{ fontSize: '0.9rem' }}>{modelMonitoring.driftStatus}</div></div>
                 </div>
               )}
             </div>
@@ -2842,6 +3195,26 @@ export default function App() {
                 </div>
               </div>
             )}
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem' }}>ML Model Monitoring &amp; Drift Control</h3>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => api.getModelMonitoring(auth.token).then(setModelMonitoring).catch(() => {})}
+                >
+                  Load Model Telemetry
+                </button>
+              </div>
+              {modelMonitoring && (
+                <div className="kpi-grid">
+                  <div className="kpi-card"><div className="kpi-label">Logged Decisions</div><div className="kpi-value">{modelMonitoring.totalDecisionsLogged}</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Approval Rate</div><div className="kpi-value">{modelMonitoring.approvalRatePct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Avg Predicted PD</div><div className="kpi-value">{modelMonitoring.averagePredictedPdPct}%</div></div>
+                  <div className="kpi-card"><div className="kpi-label">Drift Status</div><div className="kpi-value" style={{ fontSize: '0.9rem' }}>{modelMonitoring.driftStatus}</div></div>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -3232,6 +3605,106 @@ export default function App() {
                 )}
               </div>
             </section>
+
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>Consent Centre (DPDP / RBI AA)</h2>
+                <button type="button" className="ghost small" onClick={() => api.listMyConsents(auth.token).then(setConsents).catch(() => {})}>
+                  Refresh
+                </button>
+              </div>
+              <div className="btn-row" style={{ marginTop: 0, marginBottom: '0.6rem' }}>
+                {['BUREAU_CIBIL', 'ACCOUNT_AGGREGATOR_BANK', 'GST_RETURNS'].map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    className="secondary small"
+                    onClick={async () => {
+                      try {
+                        await api.grantConsent({ dataScope: sc, purpose: 'Credit underwriting & monitoring' }, auth.token);
+                        setConsents(await api.listMyConsents(auth.token));
+                        setNotice(`Granted ${sc} consent.`);
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    + Grant {sc}
+                  </button>
+                ))}
+              </div>
+              <div className="event-feed">
+                {consents.map((c) => (
+                  <div key={c.id} className="event-row" style={{ alignItems: 'center' }}>
+                    <span><strong>{c.dataScope}</strong> • {c.purpose} • Expires {c.expiresOn} ({c.status})</span>
+                    {c.status === 'ACTIVE' && (
+                      <button
+                        type="button"
+                        className="danger small"
+                        onClick={async () => {
+                          await api.withdrawConsent(c.id, auth.token);
+                          setConsents(await api.listMyConsents(auth.token));
+                          setNotice(`Withdrew ${c.dataScope} consent.`);
+                        }}
+                      >
+                        Withdraw
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {consents.length === 0 && <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>No active consents recorded yet. Grant above to view or withdraw anytime.</div>}
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>Grievance Redressal Desk</h2>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => (isStaff ? api.listAllGrievances(auth.token) : api.listMyGrievances(auth.token)).then(setGrievances).catch(() => {})}
+                >
+                  Load Tickets
+                </button>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
+                Nodal Officer: <strong>Priya Sharma</strong> (<code>intellicreditai.support@gmail.com</code>) • 48-hour SLA
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await api.createGrievance(grievanceForm, auth.token);
+                    setGrievanceForm({ subject: '', description: '' });
+                    setGrievances(await (isStaff ? api.listAllGrievances(auth.token) : api.listMyGrievances(auth.token)));
+                    setNotice('Grievance ticket filed with Nodal Officer.');
+                  } catch (err) { setError(err.message); }
+                }}
+              >
+                <input placeholder="Ticket Subject" value={grievanceForm.subject} onChange={(e) => setGrievanceForm({ ...grievanceForm, subject: e.target.value })} required minLength={3} />
+                <textarea rows="2" style={{ marginTop: '0.4rem' }} placeholder="Describe your issue..." value={grievanceForm.description} onChange={(e) => setGrievanceForm({ ...grievanceForm, description: e.target.value })} required minLength={5} />
+                <div className="btn-row">
+                  <button type="submit" className="gold small">File Grievance Ticket</button>
+                </div>
+              </form>
+              <div className="event-feed" style={{ marginTop: '0.6rem' }}>
+                {grievances.map((g) => (
+                  <div key={g.id} className="event-row" style={{ alignItems: 'center' }}>
+                    <span><strong>#{g.id} {g.subject}</strong> — {g.status}</span>
+                    {isStaff && g.status !== 'RESOLVED' && (
+                      <button
+                        type="button"
+                        className="success small"
+                        onClick={async () => {
+                          await api.resolveGrievance(g.id, { status: 'RESOLVED', resolutionNote: 'Resolved by Grievance Desk' }, auth.token);
+                          setGrievances(await api.listAllGrievances(auth.token));
+                        }}
+                      >
+                        Resolve
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
         )}
 
@@ -3352,6 +3825,106 @@ export default function App() {
                 >
                   Download My Credit Data (.json)
                 </button>
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>Consent Centre (DPDP / RBI AA)</h2>
+                <button type="button" className="ghost small" onClick={() => api.listMyConsents(auth.token).then(setConsents).catch(() => {})}>
+                  Refresh
+                </button>
+              </div>
+              <div className="btn-row" style={{ marginTop: 0, marginBottom: '0.6rem' }}>
+                {['BUREAU_CIBIL', 'ACCOUNT_AGGREGATOR_BANK', 'GST_RETURNS'].map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    className="secondary small"
+                    onClick={async () => {
+                      try {
+                        await api.grantConsent({ dataScope: sc, purpose: 'Credit underwriting & monitoring' }, auth.token);
+                        setConsents(await api.listMyConsents(auth.token));
+                        setNotice(`Granted ${sc} consent.`);
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    + Grant {sc}
+                  </button>
+                ))}
+              </div>
+              <div className="event-feed">
+                {consents.map((c) => (
+                  <div key={c.id} className="event-row" style={{ alignItems: 'center' }}>
+                    <span><strong>{c.dataScope}</strong> • {c.purpose} • Expires {c.expiresOn} ({c.status})</span>
+                    {c.status === 'ACTIVE' && (
+                      <button
+                        type="button"
+                        className="danger small"
+                        onClick={async () => {
+                          await api.withdrawConsent(c.id, auth.token);
+                          setConsents(await api.listMyConsents(auth.token));
+                          setNotice(`Withdrew ${c.dataScope} consent.`);
+                        }}
+                      >
+                        Withdraw
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {consents.length === 0 && <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>No active consents recorded yet. Grant above to view or withdraw anytime.</div>}
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <h2 style={{ margin: 0 }}>Grievance Redressal Desk</h2>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => (isStaff ? api.listAllGrievances(auth.token) : api.listMyGrievances(auth.token)).then(setGrievances).catch(() => {})}
+                >
+                  Load Tickets
+                </button>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
+                Nodal Officer: <strong>Priya Sharma</strong> (<code>intellicreditai.support@gmail.com</code>) • 48-hour SLA
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await api.createGrievance(grievanceForm, auth.token);
+                    setGrievanceForm({ subject: '', description: '' });
+                    setGrievances(await (isStaff ? api.listAllGrievances(auth.token) : api.listMyGrievances(auth.token)));
+                    setNotice('Grievance ticket filed with Nodal Officer.');
+                  } catch (err) { setError(err.message); }
+                }}
+              >
+                <input placeholder="Ticket Subject" value={grievanceForm.subject} onChange={(e) => setGrievanceForm({ ...grievanceForm, subject: e.target.value })} required minLength={3} />
+                <textarea rows="2" style={{ marginTop: '0.4rem' }} placeholder="Describe your issue..." value={grievanceForm.description} onChange={(e) => setGrievanceForm({ ...grievanceForm, description: e.target.value })} required minLength={5} />
+                <div className="btn-row">
+                  <button type="submit" className="gold small">File Grievance Ticket</button>
+                </div>
+              </form>
+              <div className="event-feed" style={{ marginTop: '0.6rem' }}>
+                {grievances.map((g) => (
+                  <div key={g.id} className="event-row" style={{ alignItems: 'center' }}>
+                    <span><strong>#{g.id} {g.subject}</strong> — {g.status}</span>
+                    {isStaff && g.status !== 'RESOLVED' && (
+                      <button
+                        type="button"
+                        className="success small"
+                        onClick={async () => {
+                          await api.resolveGrievance(g.id, { status: 'RESOLVED', resolutionNote: 'Resolved by Grievance Desk' }, auth.token);
+                          setGrievances(await api.listAllGrievances(auth.token));
+                        }}
+                      >
+                        Resolve
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             </section>
           </div>

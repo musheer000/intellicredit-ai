@@ -42,6 +42,7 @@ public class LoanController {
     private final CreditAppraisalEngine creditAppraisalEngine;
     private final UnderwriterDecisionEngine underwriterDecisionEngine;
     private final StructuredCreditEvaluationService structuredEvaluationService;
+    private final LoanLifecycleService lifecycleService;
     private final SsrfGuard ssrfGuard;
 
     public LoanController(
@@ -57,6 +58,7 @@ public class LoanController {
             CreditAppraisalEngine creditAppraisalEngine,
             UnderwriterDecisionEngine underwriterDecisionEngine,
             StructuredCreditEvaluationService structuredEvaluationService,
+            LoanLifecycleService lifecycleService,
             SsrfGuard ssrfGuard) {
         this.loanService = loanService;
         this.idempotencyService = idempotencyService;
@@ -70,6 +72,7 @@ public class LoanController {
         this.creditAppraisalEngine = creditAppraisalEngine;
         this.underwriterDecisionEngine = underwriterDecisionEngine;
         this.structuredEvaluationService = structuredEvaluationService;
+        this.lifecycleService = lifecycleService;
         this.ssrfGuard = ssrfGuard;
     }
 
@@ -151,6 +154,22 @@ public class LoanController {
         if (isOfficerOnly && (request.status() == LoanStatus.APPROVED || request.status() == LoanStatus.REJECTED)) {
             throw new org.springframework.security.access.AccessDeniedException("Final sanction or decline requires an Underwriter or Admin.");
         }
+        if (request.status() == LoanStatus.REJECTED && (request.decisionNotes() == null || request.decisionNotes().trim().length() < 5)) {
+            throw new IllegalArgumentException("Declining a loan requires a mandatory reason code / explanation note (min 5 chars).");
+        }
+        boolean isAdmin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (request.status() == LoanStatus.APPROVED && !isAdmin) {
+            LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+            if (loan.requestedAmount().doubleValue() > 250_000.0) {
+                Map<String, Object> lc = lifecycleService.getLifecycleSnapshot(loan);
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> votes = (List<Map<String, Object>>) lc.getOrDefault("committeeVotes", List.of());
+                long approvals = votes.stream().filter(v -> "APPROVE".equals(v.get("vote"))).count();
+                if (approvals < 2) {
+                    throw new IllegalArgumentException("Loans above $250,000 exceed individual Underwriter limit and require >= 2 Credit Committee APPROVE votes or Admin sign-off.");
+                }
+            }
+        }
         return loanService.decideLoan(id, request, auth.getName());
     }
 
@@ -207,7 +226,10 @@ public class LoanController {
             @RequestParam(defaultValue = "DEEP_DIVE") String mode,
             Authentication auth) {
         LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
-        return underwriterDecisionEngine.evaluate(loan, underwriterDecisionEngine.defaultRequest(loan, mode));
+        UnderwriterDecisionEngine.WorkbenchReport report = underwriterDecisionEngine.evaluate(loan, underwriterDecisionEngine.defaultRequest(loan, mode));
+        lifecycleService.logModelDecision(loan.id(), "ic-uw-v1", report.mlSource(), loan.creditScore(),
+                loan.estimatedDtiPercent().doubleValue(), report.mlBasePdPct(), report.recommendedAction(), auth.getName());
+        return report;
     }
 
     @PostMapping("/{id}/underwriter-workbench")
@@ -217,7 +239,10 @@ public class LoanController {
             @RequestBody UnderwriterDecisionEngine.WorkbenchRequest request,
             Authentication auth) {
         LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
-        return underwriterDecisionEngine.evaluate(loan, request);
+        UnderwriterDecisionEngine.WorkbenchReport report = underwriterDecisionEngine.evaluate(loan, request);
+        lifecycleService.logModelDecision(loan.id(), "ic-uw-v1", report.mlSource(), loan.creditScore(),
+                loan.estimatedDtiPercent().doubleValue(), report.mlBasePdPct(), report.recommendedAction(), auth.getName());
+        return report;
     }
 
     @PatchMapping("/{id}/cancel")

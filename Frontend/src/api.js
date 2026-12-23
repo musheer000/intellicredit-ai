@@ -100,6 +100,41 @@ export const api = {
     request(`/loans/${id}/underwriter-workbench?mode=${encodeURIComponent(mode || 'DEEP_DIVE')}`, { token }),
   runUnderwriterWorkbench: (id, payload, token) =>
     request(`/loans/${id}/underwriter-workbench`, { method: 'POST', body: payload, token }),
+  getLifecycle: (id, token) => request(`/loans/${id}/lifecycle`, { token }),
+  acceptSanction: (id, payload, token) =>
+    request(`/loans/${id}/accept-sanction`, { method: 'POST', body: payload, token }),
+  initiateDisbursement: (id, payload, token) =>
+    request(`/loans/${id}/disbursement/initiate`, { method: 'POST', body: payload, token }),
+  approveDisbursement: (id, token) =>
+    request(`/loans/${id}/disbursement/approve`, { method: 'POST', token }),
+  registerEmandate: (id, token) =>
+    request(`/loans/${id}/emandate`, { method: 'POST', token }),
+  recordPayment: (id, payload, token) =>
+    request(`/loans/${id}/payments`, { method: 'POST', body: payload, token }),
+  exitCoolingOff: (id, daysHeld, token) =>
+    request(`/loans/${id}/cooling-off-exit`, { method: 'POST', body: { daysHeld }, token }),
+  screenKycAml: (id, payload, token) =>
+    request(`/loans/${id}/kyc-aml`, { method: 'POST', body: payload, token }),
+  committeeVote: (id, payload, token) =>
+    request(`/loans/${id}/committee/vote`, { method: 'POST', body: payload, token }),
+  runDocForensics: (id, payload, token) =>
+    request(`/loans/${id}/document-forensics`, { method: 'POST', body: payload, token }),
+  addCoApplicant: (id, payload, token) =>
+    request(`/loans/${id}/co-applicants`, { method: 'POST', body: payload, token }),
+  updateCollections: (id, payload, token) =>
+    request(`/loans/${id}/collections`, { method: 'POST', body: payload, token }),
+  listMyConsents: (token) => request('/consents/my', { token }),
+  grantConsent: (payload, token) =>
+    request('/consents', { method: 'POST', body: payload, token }),
+  withdrawConsent: (consentId, token) =>
+    request(`/consents/${consentId}/withdraw`, { method: 'PATCH', token }),
+  listMyGrievances: (token) => request('/grievances/my', { token }),
+  listAllGrievances: (token) => request('/grievances', { token }),
+  createGrievance: (payload, token) =>
+    request('/grievances', { method: 'POST', body: payload, token }),
+  resolveGrievance: (ticketId, payload, token) =>
+    request(`/grievances/${ticketId}/resolve`, { method: 'PATCH', body: payload, token }),
+  getModelMonitoring: (token) => request('/admin/model-monitoring', { token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>
