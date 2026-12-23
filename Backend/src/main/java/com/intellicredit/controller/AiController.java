@@ -140,4 +140,14 @@ public class AiController {
                 "timestamp", Instant.now().toString()
         );
     }
+
+    @PostMapping("/ml-whatif")
+    public Map<String, Object> runMlWhatIf(@RequestBody Map<String, Object> body) {
+        return resilientMlGateway.runCounterfactualWhatIf(body);
+    }
+
+    @PostMapping("/nlp-risk")
+    public Map<String, Object> runNlpRisk(@RequestBody Map<String, String> body) {
+        return resilientMlGateway.runDocumentNlpRisk(body.get("documentText"));
+    }
 }

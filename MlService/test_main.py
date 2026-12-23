@@ -51,3 +51,30 @@ def test_predict_pd_high_risk_anomaly():
     assert data["mlProbabilityOfDefault"] > 30.0
     assert data["recommendedDecision"] == "DECLINE"
     assert data["anomaly"]["isAnomaly"] is True
+
+
+def test_counterfactual_whatif_and_nlp_risk():
+    res = client.post(
+        "/ml/counterfactual-whatif",
+        json={
+            "amount": 50000,
+            "tenureMonths": 36,
+            "annualIncome": 110000,
+            "creditScore": 690,
+            "debtToIncomeRatio": 32.0,
+            "loanType": "BUSINESS",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["whatIfScenarios"]) == 3
+    assert "gradientBoostingPdPct" in body["modelBreakdown"]
+
+    nlp = client.post(
+        "/ml/document-nlp-risk",
+        json={"documentText": "Audited GSTIN 27AABCA1234F1Z5 turnover 1850000 with zero late payments."},
+    )
+    assert nlp.status_code == 200
+    nlp_body = nlp.json()
+    assert nlp_body["verdict"] == "CLEAR_VERIFIED"
+    assert "27AABCA1234F1Z5" in nlp_body["detectedGstins"]

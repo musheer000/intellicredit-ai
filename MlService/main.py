@@ -1,10 +1,11 @@
 """IntelliCredit AI — Python ML Credit Intelligence & Explainable PD Microservice."""
 
+import re
 from typing import Dict, List, Literal
 import numpy as np
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
-from sklearn.ensemble import IsolationForest
+from sklearn.ensemble import GradientBoostingClassifier, IsolationForest, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.pipeline import Pipeline
@@ -129,13 +130,19 @@ def _train_models():
     pd_pipeline.fit(X, y)
     auc = float(roc_auc_score(y, pd_pipeline.predict_proba(X)[:, 1]))
 
+    gb_clf = GradientBoostingClassifier(n_estimators=80, max_depth=3, learning_rate=0.08, random_state=42)
+    gb_clf.fit(X, y)
+
+    rf_clf = RandomForestClassifier(n_estimators=60, max_depth=6, random_state=42)
+    rf_clf.fit(X, y)
+
     iso_forest = IsolationForest(contamination=0.04, random_state=42)
     iso_forest.fit(X)
-    return pd_pipeline, iso_forest, round(auc, 4)
+    return pd_pipeline, gb_clf, rf_clf, iso_forest, round(auc, 4)
 
 
-PD_PIPELINE, ISO_FOREST, TRAINING_AUC = _train_models()
-MODEL_VERSION = "logreg-iforest-v1.0"
+PD_PIPELINE, GB_CLF, RF_CLF, ISO_FOREST, TRAINING_AUC = _train_models()
+MODEL_VERSION = "ensemble-gbdt-rf-logreg-v2.0"
 
 app = FastAPI(title="IntelliCredit Python ML Service", version="1.0.0")
 
@@ -155,8 +162,26 @@ def _pd_to_grade(pd_pct: float) -> str:
 
 
 def _predict_pd_pct(vec: np.ndarray) -> float:
-    prob = float(PD_PIPELINE.predict_proba(vec.reshape(1, -1))[0, 1])
-    return round(min(max(prob * 100.0, 0.1), 99.9), 2)
+    x2 = vec.reshape(1, -1)
+    p_lr = float(PD_PIPELINE.predict_proba(x2)[0, 1])
+    p_gb = float(GB_CLF.predict_proba(x2)[0, 1])
+    p_rf = float(RF_CLF.predict_proba(x2)[0, 1])
+    blended = 0.50 * p_lr + 0.30 * p_gb + 0.20 * p_rf
+    return round(min(max(blended * 100.0, 0.1), 99.9), 2)
+
+
+def _model_breakdown(vec: np.ndarray) -> Dict[str, float]:
+    x2 = vec.reshape(1, -1)
+    lr = round(float(PD_PIPELINE.predict_proba(x2)[0, 1]) * 100.0, 2)
+    gb = round(float(GB_CLF.predict_proba(x2)[0, 1]) * 100.0, 2)
+    rf = round(float(RF_CLF.predict_proba(x2)[0, 1]) * 100.0, 2)
+    spread = round(max(lr, gb, rf) - min(lr, gb, rf), 2)
+    return {
+        "logisticRegressionPdPct": lr,
+        "gradientBoostingPdPct": gb,
+        "randomForestPdPct": rf,
+        "ensembleConfidencePct": round(max(50.0, 100.0 - spread * 1.5), 1),
+    }
 
 
 def _explain_features(vec: np.ndarray) -> List[FeatureContribution]:
@@ -361,5 +386,68 @@ def underwriter_deep_dive(req: UnderwriterDeepDiveRequest):
             "riskAdjustedAprPct": recommended_apr,
         },
         "stressMatrix": stress_matrix,
+        "modelBreakdown": _model_breakdown(base_vec),
         "anomaly": anomaly.model_dump(),
+    }
+
+
+class DocumentNlpRequest(BaseModel):
+    documentText: str = Field(..., min_length=5)
+
+
+@app.post("/ml/counterfactual-whatif")
+def counterfactual_whatif(req: LoanMlRequest):
+    base_vec = _build_feature_vector(req)
+    base_pd = _predict_pd_pct(base_vec)
+    breakdown = _model_breakdown(base_vec)
+
+    scenarios = []
+    specs = [
+        ("Boost Credit Score (+50 pts)", min(900, req.creditScore + 50), req.debtToIncomeRatio, req.amount, req.tenureMonths),
+        ("Lower DTI (-8% obligations)", req.creditScore, max(2.0, req.debtToIncomeRatio - 8.0), req.amount, req.tenureMonths),
+        ("Reduce Principal (-20%) & +12m", req.creditScore, max(2.0, req.debtToIncomeRatio * 0.80), req.amount * 0.80, min(360, req.tenureMonths + 12)),
+    ]
+    for label, sc, dti, amt, ten in specs:
+        alt_req = LoanMlRequest(
+            amount=amt, tenureMonths=ten, annualIncome=req.annualIncome,
+            creditScore=sc, debtToIncomeRatio=dti, loanType=req.loanType
+        )
+        alt_pd = _predict_pd_pct(_build_feature_vector(alt_req))
+        scenarios.append({
+            "action": label,
+            "newPdPct": alt_pd,
+            "pdDeltaPct": round(alt_pd - base_pd, 2),
+            "newGrade": _pd_to_grade(alt_pd),
+        })
+
+    return {
+        "source": "python-ml-ensemble-whatif",
+        "modelVersion": MODEL_VERSION,
+        "basePdPct": base_pd,
+        "baseGrade": _pd_to_grade(base_pd),
+        "modelBreakdown": breakdown,
+        "whatIfScenarios": scenarios,
+    }
+
+
+@app.post("/ml/document-nlp-risk")
+def document_nlp_risk(req: DocumentNlpRequest):
+    txt = req.documentText
+    low = txt.lower()
+    neg_terms = [w for w in ["bounce", "overdue", "default", "npa", "dishonour", "penalty", "late", "write-off"] if w in low]
+    pos_terms = [w for w in ["verified", "audited", "gstin", "gstr", "itr", "collateral", "zero late", "on-time", "salary"] if w in low]
+    gstins = re.findall(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b", txt.upper())
+    numbers = [float(n.replace(",", "")) for n in re.findall(r"\b\d[\d,]{2,}\b", txt)]
+    peak_figure = max(numbers) if numbers else 0.0
+
+    risk_score = min(100, max(5, 22 + len(neg_terms) * 18 - len(pos_terms) * 6))
+    verdict = "HIGH_NLP_RISK" if risk_score >= 60 else ("REVIEW_REQUIRED" if risk_score >= 35 else "CLEAR_VERIFIED")
+    return {
+        "source": "python-nlp-risk-extractor",
+        "nlpRiskScore": risk_score,
+        "verdict": verdict,
+        "positiveSignals": pos_terms,
+        "negativeSignals": neg_terms,
+        "detectedGstins": gstins,
+        "detectedPeakFigure": peak_figure,
     }

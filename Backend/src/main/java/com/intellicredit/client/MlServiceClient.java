@@ -19,4 +19,10 @@ public interface MlServiceClient {
 
     @PostExchange("/ml/underwriter-deep-dive")
     Map<String, Object> underwriterDeepDive(@RequestBody Map<String, Object> payload);
+
+    @PostExchange("/ml/counterfactual-whatif")
+    Map<String, Object> counterfactualWhatIf(@RequestBody Map<String, Object> payload);
+
+    @PostExchange("/ml/document-nlp-risk")
+    Map<String, Object> documentNlpRisk(@RequestBody Map<String, Object> payload);
 }

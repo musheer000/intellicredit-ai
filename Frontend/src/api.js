@@ -147,6 +147,10 @@ export const api = {
     request(`/loans/${id}/money-trail`, { method: 'POST', body: payload || {}, token }),
   askVoiceGuide: (id, payload, token) =>
     request(`/loans/${id}/voice-guide`, { method: 'POST', body: payload, token }),
+  runMlWhatIf: (payload, token) =>
+    request('/ai/ml-whatif', { method: 'POST', body: payload, token }),
+  runNlpRisk: (documentText, token) =>
+    request('/ai/nlp-risk', { method: 'POST', body: { documentText }, token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>

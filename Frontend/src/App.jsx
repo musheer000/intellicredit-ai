@@ -260,6 +260,8 @@ export default function App() {
   const [voiceQuestion, setVoiceQuestion] = useState('');
   const [voiceGuideRes, setVoiceGuideRes] = useState(null);
   const [existingMonthlyDebt, setExistingMonthlyDebt] = useState('500');
+  const [whatIfResult, setWhatIfResult] = useState(null);
+  const [nlpRiskResult, setNlpRiskResult] = useState(null);
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
@@ -3909,6 +3911,94 @@ export default function App() {
                         </button>
                       </div>
                     ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="grid-2">
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>Python Multi-Model Ensemble &amp; What-If Optimizer</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Runs LogisticRegression + GradientBoosting + RandomForest ensemble scoring and computes counterfactual PD drops.
+                </p>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="gold"
+                    onClick={async () => {
+                      try {
+                        const res = await api.runMlWhatIf({
+                          amount: Number(form.requestedAmount),
+                          tenureMonths: Number(form.termMonths),
+                          annualIncome: Number(form.annualIncome),
+                          creditScore: Number(form.creditScore),
+                          debtToIncomeRatio: Number(loanValidation.estDti.toFixed(2)) || 20,
+                          loanType: 'BUSINESS',
+                        }, auth.token);
+                        setWhatIfResult(res);
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    Run Python Ensemble &amp; What-If
+                  </button>
+                </div>
+                {whatIfResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.45rem' }}>
+                      <strong>Ensemble PD: {whatIfResult.basePdPct}% ({whatIfResult.baseGrade})</strong>
+                      <span className="role-chip">{whatIfResult.source}</span>
+                    </div>
+                    {whatIfResult.modelBreakdown && (
+                      <div style={{ fontSize: '0.79rem', color: 'var(--muted)', marginBottom: '0.45rem' }}>
+                        LogReg: <strong>{whatIfResult.modelBreakdown.logisticRegressionPdPct}%</strong> • GradientBoosting:{' '}
+                        <strong>{whatIfResult.modelBreakdown.gradientBoostingPdPct}%</strong> • RandomForest:{' '}
+                        <strong>{whatIfResult.modelBreakdown.randomForestPdPct}%</strong> • Confidence:{' '}
+                        <strong>{whatIfResult.modelBreakdown.ensembleConfidencePct}%</strong>
+                      </div>
+                    )}
+                    <div style={{ display: 'grid', gap: '0.35rem' }}>
+                      {(whatIfResult.whatIfScenarios || []).map((sc) => (
+                        <div key={sc.action} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', padding: '0.35rem 0.5rem', border: '1px solid var(--border)', borderRadius: '6px' }}>
+                          <span>{sc.action}</span>
+                          <span><strong>{sc.newPdPct}%</strong> ({sc.newGrade}, {sc.pdDeltaPct >= 0 ? `+${sc.pdDeltaPct}` : sc.pdDeltaPct}%)</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>Python NLP Document Risk &amp; GSTIN Extractor</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Extracts GSTINs, peak figures, and positive/negative credit risk signals from your statement text.
+                </p>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={async () => {
+                      try {
+                        const res = await api.runNlpRisk(statementInput || form.documentText, auth.token);
+                        setNlpRiskResult(res);
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    Run Python NLP Extractor
+                  </button>
+                </div>
+                {nlpRiskResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem', fontSize: '0.81rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                      <strong>NLP Risk Score: {nlpRiskResult.nlpRiskScore}/100</strong>
+                      <span className={`fraud-pill ${nlpRiskResult.verdict === 'CLEAR_VERIFIED' ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>{nlpRiskResult.verdict}</span>
+                    </div>
+                    <div>Positive Signals: <strong>{(nlpRiskResult.positiveSignals || []).join(', ') || 'None'}</strong></div>
+                    <div>Negative Signals: <strong>{(nlpRiskResult.negativeSignals || []).join(', ') || 'None'}</strong></div>
+                    {(nlpRiskResult.detectedGstins || []).length > 0 && (
+                      <div>Detected GSTINs: <strong>{nlpRiskResult.detectedGstins.join(', ')}</strong></div>
+                    )}
                   </div>
                 )}
               </section>
