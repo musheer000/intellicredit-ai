@@ -5,6 +5,7 @@ import com.intellicredit.domain.GrievanceTicket;
 import com.intellicredit.dto.LoanDtos.LoanResponse;
 import com.intellicredit.repository.ConsentRecordRepository;
 import com.intellicredit.repository.GrievanceTicketRepository;
+import com.intellicredit.service.CreditIntelligenceLabService;
 import com.intellicredit.service.LoanLifecycleService;
 import com.intellicredit.service.LoanService;
 import java.math.BigDecimal;
@@ -24,16 +25,19 @@ public class LoanLifecycleController {
 
     private final LoanService loanService;
     private final LoanLifecycleService lifecycleService;
+    private final CreditIntelligenceLabService labService;
     private final ConsentRecordRepository consentRepository;
     private final GrievanceTicketRepository grievanceRepository;
 
     public LoanLifecycleController(
             LoanService loanService,
             LoanLifecycleService lifecycleService,
+            CreditIntelligenceLabService labService,
             ConsentRecordRepository consentRepository,
             GrievanceTicketRepository grievanceRepository) {
         this.loanService = loanService;
         this.lifecycleService = lifecycleService;
+        this.labService = labService;
         this.consentRepository = consentRepository;
         this.grievanceRepository = grievanceRepository;
     }
@@ -245,5 +249,75 @@ public class LoanLifecycleController {
     @PreAuthorize("hasAnyRole('UNDERWRITER', 'ADMIN')")
     public Map<String, Object> modelMonitoring() {
         return lifecycleService.getModelMonitoringSummary();
+    }
+
+    // 7-Feature Credit Intelligence Lab
+    @PostMapping("/loans/time-machine")
+    public Map<String, Object> loanTimeMachine(@RequestBody Map<String, Object> body) {
+        double amount = body.get("amount") instanceof Number n ? n.doubleValue() : 35000;
+        int term = body.get("termMonths") instanceof Number n ? n.intValue() : 36;
+        double rate = body.get("annualRatePct") instanceof Number n ? n.doubleValue() : 9.5;
+        double monthlyInc = body.get("monthlyIncome") instanceof Number n ? n.doubleValue() : 8500;
+        double existingEmi = body.get("existingMonthlyEmi") instanceof Number n ? n.doubleValue() : 800;
+        return labService.simulateLoanTimeMachine(
+                amount, term, rate, monthlyInc, existingEmi,
+                Boolean.TRUE.equals(body.get("salaryDrops20")),
+                Boolean.TRUE.equals(body.get("rateRises2")),
+                Boolean.TRUE.equals(body.get("seasonalDip"))
+        );
+    }
+
+    @GetMapping("/loans/{id}/devils-advocate")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public Map<String, Object> devilsAdvocate(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "APPROVED") String stance,
+            Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return labService.buildDevilsAdvocate(loan, stance);
+    }
+
+    @GetMapping("/loans/{id}/evidence-memo")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    public List<Map<String, Object>> evidenceMemo(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return labService.buildEvidenceLinkedMemo(loan);
+    }
+
+    @GetMapping("/loans/{id}/path-to-approval")
+    public Map<String, Object> pathToApproval(@PathVariable Long id, Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        return labService.buildPathToApproval(loan);
+    }
+
+    @PostMapping("/loans/cashflow-heartbeat")
+    public Map<String, Object> cashFlowHeartbeat(@RequestBody Map<String, Object> body) {
+        double monthlyInc = body.get("monthlyIncome") instanceof Number n ? n.doubleValue() : 9500;
+        double emi = body.get("emiAmount") instanceof Number n ? n.doubleValue() : 1200;
+        int bounces = body.get("bouncedPayments") instanceof Number n ? n.intValue() : 1;
+        return labService.buildCashFlowHeartbeat(monthlyInc, emi, bounces);
+    }
+
+    @PostMapping("/loans/{id}/money-trail")
+    @PreAuthorize("hasAnyRole('LOAN_OFFICER', 'UNDERWRITER', 'ADMIN')")
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> moneyTrail(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> body,
+            Authentication auth) {
+        loanService.getLoanByIdForActor(id, auth);
+        List<Map<String, Object>> txns = body != null && body.get("transfers") instanceof List<?> l ? (List<Map<String, Object>>) l : null;
+        return labService.analyzeMoneyTrail(txns);
+    }
+
+    @PostMapping("/loans/{id}/voice-guide")
+    public Map<String, Object> voiceGuide(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication auth) {
+        LoanResponse loan = loanService.getLoanByIdForActor(id, auth);
+        String lang = body != null ? body.get("language") : "en";
+        String q = body != null ? body.get("question") : "";
+        return labService.voiceLoanGuide(loan, lang, q);
     }
 }

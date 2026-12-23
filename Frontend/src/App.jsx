@@ -248,6 +248,17 @@ export default function App() {
   const [grievances, setGrievances] = useState([]);
   const [grievanceForm, setGrievanceForm] = useState({ subject: '', description: '' });
   const [modelMonitoring, setModelMonitoring] = useState(null);
+  const [tmEvents, setTmEvents] = useState({ salaryDrops20: true, rateRises2: true, seasonalDip: false });
+  const [tmResult, setTmResult] = useState(null);
+  const [heartbeatResult, setHeartbeatResult] = useState(null);
+  const [devilsAdvocate, setDevilsAdvocate] = useState(null);
+  const [evidenceMemo, setEvidenceMemo] = useState(null);
+  const [selectedEvidence, setSelectedEvidence] = useState(null);
+  const [pathApproval, setPathApproval] = useState(null);
+  const [moneyTrail, setMoneyTrail] = useState(null);
+  const [voiceLang, setVoiceLang] = useState('en');
+  const [voiceQuestion, setVoiceQuestion] = useState('');
+  const [voiceGuideRes, setVoiceGuideRes] = useState(null);
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
@@ -2968,6 +2979,148 @@ export default function App() {
                 )}
               </div>
             )}
+            <div className="ai-box" style={{ marginBottom: '0.9rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
+                <strong>AI Intelligence Lab (Dossier Tools)</strong>
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="ghost small" onClick={async () => { try { setPathApproval(await api.getPathToApproval(selectedLoan.id, auth.token)); } catch (err) { setError(err.message); } }}>
+                    Path to Approval
+                  </button>
+                  {isStaff && (
+                    <>
+                      <button type="button" className="ghost small" onClick={async () => { try { setDevilsAdvocate(await api.getDevilsAdvocate(selectedLoan.id, 'APPROVED', auth.token)); } catch (err) { setError(err.message); } }}>
+                        Devil&apos;s Advocate (Approve)
+                      </button>
+                      <button type="button" className="ghost small" onClick={async () => { try { setDevilsAdvocate(await api.getDevilsAdvocate(selectedLoan.id, 'REJECTED', auth.token)); } catch (err) { setError(err.message); } }}>
+                        Devil&apos;s Advocate (Decline)
+                      </button>
+                      <button type="button" className="ghost small" onClick={async () => { try { const ev = await api.getEvidenceMemo(selectedLoan.id, auth.token); setEvidenceMemo(ev); setSelectedEvidence(ev[0] || null); } catch (err) { setError(err.message); } }}>
+                        Evidence-Linked CAM
+                      </button>
+                      <button type="button" className="ghost small" onClick={async () => { try { setMoneyTrail(await api.analyzeMoneyTrail(selectedLoan.id, {}, auth.token)); } catch (err) { setError(err.message); } }}>
+                        Money Trail Graph
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {pathApproval && (
+                <div style={{ padding: '0.55rem', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '0.55rem' }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.83rem', marginBottom: '0.3rem' }}>
+                    Path to Approval — {pathApproval.completionPct}% Ready
+                  </div>
+                  <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginBottom: '0.45rem' }}>
+                    <div style={{ width: `${pathApproval.completionPct}%`, height: '100%', background: 'var(--emerald)' }} />
+                  </div>
+                  {(pathApproval.steps || []).map((st) => (
+                    <div key={st.stepId} style={{ fontSize: '0.79rem', color: st.completed ? 'var(--emerald)' : 'var(--muted)' }}>
+                      {st.completed ? '✓' : '○'} {st.title} ({st.targetMetric})
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {devilsAdvocate && (
+                <div style={{ padding: '0.55rem', border: '1px solid rgba(212,168,83,0.45)', borderRadius: '8px', marginBottom: '0.55rem' }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.83rem', marginBottom: '0.35rem' }}>
+                    Devil&apos;s Advocate Underwriter ({devilsAdvocate.stance})
+                  </div>
+                  {(devilsAdvocate.arguments || []).map((arg, i) => (
+                    <div key={i} style={{ fontSize: '0.79rem', marginBottom: '0.3rem' }}>
+                      <strong>{arg.point}:</strong> {arg.evidence} <span className="role-chip">{arg.sourceRef}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {Array.isArray(evidenceMemo) && (
+                <div style={{ padding: '0.55rem', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '0.55rem' }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.83rem', marginBottom: '0.35rem' }}>
+                    Evidence-Linked Credit Memo (click any sentence to inspect source)
+                  </div>
+                  <div style={{ display: 'grid', gap: '0.3rem' }}>
+                    {evidenceMemo.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="ghost small"
+                        style={{
+                          textAlign: 'left',
+                          justifyContent: 'flex-start',
+                          borderColor: s.supported ? 'var(--border)' : 'rgba(239,68,68,0.65)',
+                          background: s.supported ? 'transparent' : 'rgba(239,68,68,0.10)',
+                        }}
+                        onClick={() => setSelectedEvidence(s)}
+                      >
+                        {s.supported ? '✓' : '⚠ UNSUPPORTED:'} {s.sentence}
+                      </button>
+                    ))}
+                  </div>
+                  {selectedEvidence && (
+                    <div className="preview-bar" style={{ marginTop: '0.45rem', fontSize: '0.79rem' }}>
+                      <strong>{selectedEvidence.evidenceType}:</strong> {selectedEvidence.evidenceDetail}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {moneyTrail && (
+                <div style={{ padding: '0.55rem', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '0.55rem', fontSize: '0.8rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                    <strong>Money Trail Graph &amp; Circular Trading Check</strong>
+                    <span className={`fraud-pill ${moneyTrail.circularTradingDetected ? 'HIGH_FRAUD_RISK' : 'CLEAR'}`}>
+                      {moneyTrail.circularTradingDetected ? 'CIRCULAR CYCLE FLAGGED' : 'CLEAN TRAIL'}
+                    </span>
+                  </div>
+                  <div style={{ color: 'var(--muted)', marginBottom: '0.35rem' }}>{moneyTrail.verdict} (Round-Trip: {formatMoney(moneyTrail.suspiciousRoundTripAmount)})</div>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    {(moneyTrail.transfers || []).map((t, i) => (
+                      <span key={i} className="role-chip">{t.from} → {t.to} ({formatMoney(t.amount)})</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ padding: '0.55rem', border: '1px solid var(--border)', borderRadius: '8px' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.83rem', marginBottom: '0.35rem' }}>
+                  Voice Loan Guide (Grounded KFS Explainer — English, हिन्दी, ಕನ್ನಡ)
+                </div>
+                <div className="otp-inline-row">
+                  <select value={voiceLang} onChange={(e) => setVoiceLang(e.target.value)} style={{ maxWidth: '130px' }}>
+                    <option value="en">English</option>
+                    <option value="hi">हिन्दी (Hindi)</option>
+                    <option value="kn">ಕನ್ನಡ (Kannada)</option>
+                  </select>
+                  <input value={voiceQuestion} onChange={(e) => setVoiceQuestion(e.target.value)} placeholder="Ask about KFS fees, GST, rate, or cooling-off..." />
+                  <button
+                    type="button"
+                    className="gold small"
+                    onClick={async () => {
+                      try {
+                        const res = await api.askVoiceGuide(selectedLoan.id, { language: voiceLang, question: voiceQuestion }, auth.token);
+                        setVoiceGuideRes(res);
+                        if (typeof window !== 'undefined' && window.speechSynthesis) {
+                          window.speechSynthesis.cancel();
+                          const utter = new SpeechSynthesisUtterance(voiceQuestion.trim() ? res.groundedAnswer : res.kfsVoiceSummary);
+                          utter.lang = res.speechLangCode || 'en-IN';
+                          window.speechSynthesis.speak(utter);
+                        }
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    ▶ Explain &amp; Speak
+                  </button>
+                </div>
+                {voiceGuideRes && (
+                  <div style={{ marginTop: '0.45rem', fontSize: '0.81rem', color: 'var(--muted)' }}>
+                    <div><strong>KFS Summary:</strong> {voiceGuideRes.kfsVoiceSummary}</div>
+                    {voiceQuestion.trim() && <div style={{ marginTop: '0.25rem', color: 'var(--text)' }}><strong>Grounded Answer:</strong> {voiceGuideRes.groundedAnswer}</div>}
+                  </div>
+                )}
+              </div>
+            </div>
+
             {selectedLoan.aiSummary && (
               <div className="ai-box">
                 <strong>Executive Underwriting Brief:</strong>
@@ -3521,6 +3674,104 @@ export default function App() {
                         </button>
                       </div>
                     ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="grid-2">
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>Loan Time Machine (Month-by-Month Stress)</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Pick life or rate events to see which months your budget gets tight and get a safer loan suggestion.
+                </p>
+                <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', marginBottom: '0.75rem', fontSize: '0.82rem' }}>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={tmEvents.salaryDrops20} onChange={(e) => setTmEvents({ ...tmEvents, salaryDrops20: e.target.checked })} style={{ width: 'auto' }} /> Salary drops 20%
+                  </label>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={tmEvents.rateRises2} onChange={(e) => setTmEvents({ ...tmEvents, rateRises2: e.target.checked })} style={{ width: 'auto' }} /> Rate rises 2%
+                  </label>
+                  <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <input type="checkbox" checked={tmEvents.seasonalDip} onChange={(e) => setTmEvents({ ...tmEvents, seasonalDip: e.target.checked })} style={{ width: 'auto' }} /> Seasonal dip (-15%)
+                  </label>
+                </div>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="gold"
+                    onClick={async () => {
+                      try {
+                        const res = await api.runLoanTimeMachine({
+                          amount: Number(form.requestedAmount),
+                          termMonths: Number(form.termMonths),
+                          annualRatePct: 9.5,
+                          monthlyIncome: Number(form.annualIncome) / 12,
+                          existingMonthlyEmi: 600,
+                          ...tmEvents,
+                        }, auth.token);
+                        setTmResult(res);
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    Run Time Machine
+                  </button>
+                </div>
+                {tmResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                    <div style={{ fontSize: '0.83rem', marginBottom: '0.45rem' }}>
+                      <strong>AI Explanation:</strong> {tmResult.aiExplanation}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(95px, 1fr))', gap: '0.35rem' }}>
+                      {(tmResult.timeline || []).slice(0, 12).map((m) => (
+                        <div key={m.month} style={{ padding: '0.35rem', borderRadius: '6px', border: `1px solid ${m.tight ? '#f87171' : 'var(--emerald)'}`, fontSize: '0.73rem' }}>
+                          <div><strong>M{m.month}</strong> {m.tight ? '⚠ Tight' : '✓ OK'}</div>
+                          <div>DTI {m.dtiPct}%</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>Cash-Flow Heartbeat &amp; EMI Date</h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Visualizes monthly income, EMI outflow, bounces, and seasonal dips to suggest the safest EMI date.
+                </p>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={async () => {
+                      try {
+                        const res = await api.getCashFlowHeartbeat({
+                          monthlyIncome: Number(form.annualIncome) / 12,
+                          emiAmount: Math.max(500, Math.round(loanValidation.estMonthly || 1200)),
+                          bouncedPayments: 1,
+                        }, auth.token);
+                        setHeartbeatResult(res);
+                      } catch (err) { setError(err.message); }
+                    }}
+                  >
+                    Analyze Cash-Flow Heartbeat
+                  </button>
+                </div>
+                {heartbeatResult && (
+                  <div className="ai-box" style={{ marginTop: '0.85rem' }}>
+                    <div style={{ fontSize: '0.83rem', color: 'var(--emerald)', marginBottom: '0.45rem' }}>
+                      <strong>Suggested EMI Date:</strong> {heartbeatResult.recommendedEmiDebitDay}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.4rem' }}>
+                      {(heartbeatResult.beats || []).map((b) => (
+                        <div key={b.month} style={{ padding: '0.4rem', borderRadius: '6px', border: `1px solid ${b.bounces > 0 ? '#f87171' : 'var(--border)'}`, fontSize: '0.75rem' }}>
+                          <div style={{ fontWeight: 700 }}>{b.month} {b.seasonalDip ? '• Dip' : ''}</div>
+                          <div>In: {formatMoney(b.income)}</div>
+                          <div>EMI: {formatMoney(b.emiOutflow)}</div>
+                          {b.bounces > 0 && <div style={{ color: '#f87171' }}>Bounce: {b.bounces}</div>}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </section>

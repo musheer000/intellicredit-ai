@@ -135,6 +135,18 @@ export const api = {
   resolveGrievance: (ticketId, payload, token) =>
     request(`/grievances/${ticketId}/resolve`, { method: 'PATCH', body: payload, token }),
   getModelMonitoring: (token) => request('/admin/model-monitoring', { token }),
+  runLoanTimeMachine: (payload, token) =>
+    request('/loans/time-machine', { method: 'POST', body: payload, token }),
+  getDevilsAdvocate: (id, stance, token) =>
+    request(`/loans/${id}/devils-advocate?stance=${encodeURIComponent(stance || 'APPROVED')}`, { token }),
+  getEvidenceMemo: (id, token) => request(`/loans/${id}/evidence-memo`, { token }),
+  getPathToApproval: (id, token) => request(`/loans/${id}/path-to-approval`, { token }),
+  getCashFlowHeartbeat: (payload, token) =>
+    request('/loans/cashflow-heartbeat', { method: 'POST', body: payload, token }),
+  analyzeMoneyTrail: (id, payload, token) =>
+    request(`/loans/${id}/money-trail`, { method: 'POST', body: payload || {}, token }),
+  askVoiceGuide: (id, payload, token) =>
+    request(`/loans/${id}/voice-guide`, { method: 'POST', body: payload, token }),
   previewMlIntelligence: (payload, token) =>
     request('/loans/ml-preview', { method: 'POST', body: payload, token }),
   askPolicy: (question, token) =>
