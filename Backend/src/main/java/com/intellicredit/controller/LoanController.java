@@ -12,6 +12,7 @@ import com.intellicredit.service.CreditAppraisalEngine;
 import com.intellicredit.service.ExpectedLossEngine;
 import com.intellicredit.service.IdempotencyService;
 import com.intellicredit.service.IndianBankingComplianceService;
+import com.intellicredit.service.LoanLifecycleService;
 import com.intellicredit.service.LoanService;
 import com.intellicredit.service.StructuredCreditEvaluationService;
 import com.intellicredit.service.UnderwriterDecisionEngine;
