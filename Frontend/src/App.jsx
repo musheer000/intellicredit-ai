@@ -259,6 +259,7 @@ export default function App() {
   const [voiceLang, setVoiceLang] = useState('en');
   const [voiceQuestion, setVoiceQuestion] = useState('');
   const [voiceGuideRes, setVoiceGuideRes] = useState(null);
+  const [existingMonthlyDebt, setExistingMonthlyDebt] = useState('500');
 
   const isStaff = auth && ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(auth.role);
   const canManagePolicies = auth && ['UNDERWRITER', 'ADMIN'].includes(auth.role);
@@ -1039,6 +1040,24 @@ export default function App() {
               <p>Loan Officers edit the Credit Memo &amp; covenants; Underwriters sign off final sanction with downloadable INR RBI KFS.</p>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         <section id="features" className="feedback-section">
@@ -1065,6 +1084,24 @@ export default function App() {
               </div>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         <section id="catalogue" className="landing-section">
@@ -1145,6 +1182,24 @@ export default function App() {
               <p>• Approve or decline Officer &amp; Underwriter signups<br />• Remove inactive/bad profiles &amp; handle reactivation emails<br />• Monitor JVM telemetry &amp; system health</p>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         <section className="landing-section">
@@ -1167,6 +1222,24 @@ export default function App() {
               </div>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         <section id="faq" className="landing-section">
@@ -1181,6 +1254,24 @@ export default function App() {
               <p>Staff members register through the separate Staff Portal with Email OTP verification and remain locked until the Sole Administrator approves their account.</p>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         {authModalOpen && (
@@ -1556,6 +1647,24 @@ export default function App() {
               </div>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         <footer id="contact" className="founder-footer">
@@ -1775,6 +1884,24 @@ export default function App() {
               </button>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
 
         {activeTab === 'analytics' && isStaff && summary && (
@@ -2062,6 +2189,69 @@ export default function App() {
                     </strong>
                   </div>
                 )}
+                {(() => {
+                  const monthlyInc = Math.max(1, Number(form.annualIncome || 0) / 12);
+                  const existingDebt = Math.max(0, Number(existingMonthlyDebt || 0));
+                  const safeEmiCap = Math.max(0, monthlyInc * 0.43 - existingDebt);
+                  const term = Math.max(6, Math.min(360, Number(form.termMonths || 36)));
+                  const score = Number(form.creditScore || 720);
+                  const annualRate = score >= 740 ? 0.065 : score >= 680 ? 0.095 : 0.145;
+                  const r = annualRate / 12;
+                  const factor = Math.pow(1 + r, term);
+                  const maxSafeLoan = safeEmiCap > 0 ? Math.round(safeEmiCap * ((factor - 1) / (r * factor))) : 0;
+                  const reqAmt = Math.max(1000, Number(form.requestedAmount || 35000));
+                  const calcRow = (t) => {
+                    const f = Math.pow(1 + r, t);
+                    const emi = (reqAmt * r * f) / Math.max(1e-9, f - 1);
+                    return { term: t, emi, totalInt: Math.max(0, emi * t - reqAmt) };
+                  };
+                  const rows = [Math.max(6, term - 12), term, Math.min(360, term + 12)]
+                    .filter((v, idx, arr) => arr.indexOf(v) === idx)
+                    .map(calcRow);
+                  return (
+                    <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.45rem' }}>
+                        <strong style={{ fontSize: '0.84rem' }}>Safe Loan Affordability &amp; Tenure Comparison</strong>
+                        <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', fontSize: '0.8rem' }}>
+                          <span>Existing Monthly EMI:</span>
+                          <input
+                            type="number"
+                            min="0"
+                            style={{ width: '95px', padding: '0.25rem 0.4rem' }}
+                            value={existingMonthlyDebt}
+                            onChange={(e) => setExistingMonthlyDebt(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.82rem', marginBottom: '0.5rem' }}>
+                        <span>
+                          Max Safe Loan (43% DTI cap): <strong style={{ color: 'var(--emerald)' }}>{formatMoney(maxSafeLoan)}</strong> (Safe EMI up to {formatMoney(safeEmiCap)}/mo)
+                        </span>
+                        {maxSafeLoan >= 1000 && (
+                          <button
+                            type="button"
+                            className="ghost small"
+                            onClick={() => {
+                              setForm((f) => ({ ...f, requestedAmount: String(Math.min(5000000, maxSafeLoan)) }));
+                              setNotice(`Applied Max Safe Loan Amount (${formatMoney(maxSafeLoan)}) to form.`);
+                            }}
+                          >
+                            Use Safe Amount
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.45rem' }}>
+                        {rows.map((row) => (
+                          <div key={row.term} style={{ padding: '0.45rem 0.6rem', border: `1px solid ${row.term === term ? 'var(--gold)' : 'var(--border)'}`, borderRadius: '6px', fontSize: '0.78rem' }}>
+                            <div style={{ fontWeight: 700 }}>{row.term} Months {row.term === term ? '(Selected)' : ''}</div>
+                            <div>EMI: <strong>{formatMoney(row.emi)}/mo</strong></div>
+                            <div style={{ color: 'var(--muted)' }}>Total Interest: {formatMoney(row.totalInt)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
             {simulation && (
@@ -2260,6 +2450,24 @@ export default function App() {
               </button>
             </div>
           </div>
+          {!isStaff && loans.some((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED') && (
+            <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>Action Inbox:</strong>
+              {loans
+                .filter((l) => l.status === 'DOCUMENT_VERIFICATION' || l.status === 'APPROVED')
+                .slice(0, 3)
+                .map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="ghost small"
+                    onClick={() => { setActiveTab('loans'); handleInspect(l); }}
+                  >
+                    #{l.id} {l.status === 'DOCUMENT_VERIFICATION' ? 'Upload Requested Docs →' : 'Sanction Ready / e-Sign →'}
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
         )}
 
@@ -2750,6 +2958,33 @@ export default function App() {
                     <span className="role-chip">Disbursal: {lifecycle.disbursementStatus}</span>
                     <span className="role-chip">Account: {lifecycle.accountState}</span>
                     {lifecycle.slaBreached && <span className="fraud-pill HIGH_FRAUD_RISK">SLA BREACH (&gt;48h)</span>}
+                    {(selectedLoan.status === 'APPROVED' || lifecycle.accountState === 'ACTIVE') && (
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => {
+                          const lines = [
+                            `INTELLICREDIT AI — SANCTION LETTER & ACCOUNT STATEMENT`,
+                            `Loan Reference: #${selectedLoan.id} | Borrower: ${selectedLoan.applicantName} (${selectedLoan.applicantEmail})`,
+                            `Sanctioned Principal: ${formatMoney(selectedLoan.requestedAmount)} | Tenure: ${selectedLoan.termMonths} months | APR: ${selectedLoan.recommendedApr}%`,
+                            `Sanction Status: ${lifecycle.sanctionStatus} | e-Sign: ${lifecycle.applicantESignName || 'Pending'}`,
+                            `Disbursement: ${lifecycle.disbursementStatus} (${lifecycle.maskedBankAccount || 'N/A'} / ${lifecycle.ifscCode || 'N/A'})`,
+                            `Account State: ${lifecycle.accountState} | Outstanding: ${formatMoney(lifecycle.outstandingPrincipal)} | Total Paid: ${formatMoney(lifecycle.totalPaid)}`,
+                            `e-Mandate: ${lifecycle.emandateRegistered ? lifecycle.emandateRef : 'Not Registered'}`,
+                            `Generated: ${new Date().toISOString()}`,
+                          ];
+                          const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8;' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `intellicredit-sanction-statement-${selectedLoan.id}.txt`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        Download Sanction &amp; Statement
+                      </button>
+                    )}
                   </div>
                 </div>
 
