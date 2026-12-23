@@ -207,8 +207,6 @@ export default function App() {
     gstItr: true,
     collateral: false,
   });
-  const [sampleMemo, setSampleMemo] = useState(null);
-  const [sampleMemoOpen, setSampleMemoOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
   const [simulation, setSimulation] = useState(null);
   const [gqlSim, setGqlSim] = useState(null);
@@ -286,6 +284,9 @@ export default function App() {
     }
     if (!Number.isInteger(score) || score < 300 || score > 850) {
       errs.creditScore = 'Credit score must be 300–850.';
+    }
+    if (form.documentText && form.documentText.length > 5000) {
+      errs.documentText = 'Supporting financial statement must be under 5,000 characters.';
     }
 
     let estMonthly = 0;
@@ -950,19 +951,9 @@ export default function App() {
               <button
                 type="button"
                 className="secondary"
-                onClick={async () => {
-                  try {
-                    const memo = sampleMemo || await api.getSampleMemo();
-                    setSampleMemo(memo);
-                    setSampleMemoOpen(true);
-                  } catch {
-                    setPortalType('applicant');
-                    setAuthMode('register');
-                    setAuthModalOpen(true);
-                  }
-                }}
+                onClick={() => { setPortalType('applicant'); setAuthMode('register'); setError(''); setAuthInfo(''); setOtpSent(false); setAuthModalOpen(true); }}
               >
-                View Sample Credit Memo
+                Create Applicant Account
               </button>
               <a href="#catalogue" className="ghost" style={{ display: 'inline-flex', alignItems: 'center', padding: '0.62rem 1.05rem', borderRadius: '9px', border: '1px solid var(--border)', textDecoration: 'none', fontWeight: 600, fontSize: '0.88rem', color: 'var(--text)' }}>
                 Applicant Guide &amp; Catalogue
@@ -1540,48 +1531,6 @@ export default function App() {
             </div>
           </div>
         </section>
-        {sampleMemoOpen && sampleMemo && (
-          <div className="auth-modal-backdrop" onClick={() => setSampleMemoOpen(false)}>
-            <div className="card auth-modal-card wide" onClick={(e) => e.stopPropagation()}>
-              <div className="card-header">
-                <h3 style={{ margin: 0 }}>Sample Credit Appraisal Memorandum (CAM)</h3>
-                <button type="button" className="ghost small" onClick={() => setSampleMemoOpen(false)}>✕ Close</button>
-              </div>
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-                <span className="fraud-pill CLEAR">DSCR: {sampleMemo.dscr}x</span>
-                <span className="fraud-pill CLEAR">ICR: {sampleMemo.icr}x</span>
-                <span className="role-chip">Rating: {sampleMemo.internalRating}</span>
-                <span className="role-chip">{sampleMemo.earningsQualityVerdict}</span>
-                <span className="role-chip">LTV: {sampleMemo.ltvPercent}%</span>
-              </div>
-              <pre className="ai-box" style={{ marginTop: 0, maxHeight: '340px', overflowY: 'auto' }}>{sampleMemo.creditMemoDraft}</pre>
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="gold small"
-                  onClick={() => {
-                    const blob = new Blob([sampleMemo.creditMemoDraft], { type: 'text/plain;charset=utf-8;' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'intellicredit-sample-credit-memo.txt';
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                >
-                  Download Sample Memo (.txt)
-                </button>
-                <button
-                  type="button"
-                  className="secondary small"
-                  onClick={() => { setSampleMemoOpen(false); setPortalType('applicant'); setAuthMode('register'); setAuthModalOpen(true); }}
-                >
-                  Request Demo / Create Account
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         <footer id="contact" className="founder-footer">
           <div className="founder-card">
@@ -1978,13 +1927,25 @@ export default function App() {
               <div className="ai-box" style={{ marginTop: '0.85rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <strong>AI Statement Pre-Scan (Before Submit)</strong>
-                  <span className={`fraud-pill ${preScanResult.fraudVerdict || 'CLEAR'}`}>{preScanResult.fraudVerdict || 'CLEAR'}</span>
+                  <span className={`fraud-pill ${preScanResult.readinessScore >= 70 ? 'CLEAR' : 'REVIEW_REQUIRED'}`}>
+                    Readiness {preScanResult.readinessScore ?? 0}/100 ({preScanResult.verdict || 'SCANNED'})
+                  </span>
                 </div>
                 <div style={{ marginTop: '0.4rem', fontSize: '0.83rem' }}>
-                  {preScanResult.summary || preScanResult.narrative || JSON.stringify(preScanResult)}
+                  Detected Peak Figure: <strong>{formatMoney(preScanResult.detectedPeakFigure || 0)}</strong>
+                </div>
+                <div style={{ marginTop: '0.3rem', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                  {preScanResult.aiSummary}
                 </div>
               </div>
             )}
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.85rem', paddingTop: '0.7rem', borderTop: '1px solid var(--border)', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--muted)', fontWeight: 600 }}>Quick Links:</span>
+              <button type="button" className="ghost small" onClick={() => setActiveTab('aihub')}>ML Credit Coach &amp; Prepayment →</button>
+              <button type="button" className="ghost small" onClick={() => setActiveTab('loans')}>{isStaff ? 'Underwriting Desk' : `My Applications (${loans.length})`} →</button>
+              <button type="button" className="ghost small" onClick={() => setActiveTab('copilot')}>Policy Copilot →</button>
+              <button type="button" className="ghost small" onClick={() => setActiveTab('profile')}>Profile &amp; Security →</button>
+            </div>
             {!isStaff && (
               <div className="ai-box" style={{ marginTop: '0.85rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -3007,12 +2968,28 @@ export default function App() {
               <h2 style={{ marginTop: 0 }}>Instant Indian KYC (PAN &amp; Aadhaar Verhoeff) + RBI KFS Preview</h2>
               <div className="form-row-2">
                 <div>
-                  <label>PAN Number</label>
-                  <input value={kycInput.pan} onChange={(e) => setKycInput({ ...kycInput, pan: e.target.value.toUpperCase() })} maxLength={10} />
+                  <label>PAN Number (10-char e.g. ABCDE1234F)</label>
+                  <input
+                    className={kycInput.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycInput.pan.trim()) ? 'input-invalid' : ''}
+                    value={kycInput.pan}
+                    onChange={(e) => setKycInput({ ...kycInput, pan: e.target.value.toUpperCase() })}
+                    maxLength={10}
+                  />
+                  {kycInput.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycInput.pan.trim()) && (
+                    <div className="field-error">Enter valid 10-character PAN (e.g. ABCDE1234F).</div>
+                  )}
                 </div>
                 <div>
                   <label>12-Digit Aadhaar (Verhoeff Checksum)</label>
-                  <input value={kycInput.aadhaar} onChange={(e) => setKycInput({ ...kycInput, aadhaar: e.target.value })} maxLength={14} />
+                  <input
+                    className={kycInput.aadhaar && !/^\d{12}$/.test(kycInput.aadhaar.replace(/\s+/g, '')) ? 'input-invalid' : ''}
+                    value={kycInput.aadhaar}
+                    onChange={(e) => setKycInput({ ...kycInput, aadhaar: e.target.value })}
+                    maxLength={14}
+                  />
+                  {kycInput.aadhaar && !/^\d{12}$/.test(kycInput.aadhaar.replace(/\s+/g, '')) && (
+                    <div className="field-error">Enter valid 12-digit Aadhaar number.</div>
+                  )}
                 </div>
               </div>
               <div className="btn-row">
@@ -3271,10 +3248,20 @@ export default function App() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  setError('');
+                  if (profileForm.phoneNumber && !/^\d{10}$/.test(profileForm.phoneNumber.trim())) {
+                    setError('Phone number must be 10 digits.');
+                    return;
+                  }
+                  if (profileForm.panNumber && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(profileForm.panNumber.trim())) {
+                    setError('PAN must match 10-character format (e.g. ABCDE1234F).');
+                    return;
+                  }
                   setProfileBusy(true);
                   try {
                     const updated = await api.updateMyProfile(profileForm, auth.token);
                     setProfileData(updated);
+                    persistAuth({ ...auth, fullName: updated.fullName, phoneNumber: updated.phoneNumber, city: updated.city });
                     setNotice('Profile details saved securely.');
                   } catch (err) {
                     setError(err.message);
