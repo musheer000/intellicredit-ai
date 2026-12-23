@@ -342,31 +342,43 @@ export default function App() {
     if (!session) return;
     try {
       const staff = ['LOAN_OFFICER', 'UNDERWRITER', 'ADMIN'].includes(session.role);
-      const data = staff
-        ? await api.listLoans(session.token, filter, targetPage)
-        : await api.listMyLoans(session.token, targetPage);
-      setLoans(data.content || []);
-      setTotalPages(Math.max(1, data.totalPages || 1));
+      const loansPromise = staff
+        ? api.listLoans(session.token, filter, targetPage)
+        : api.listMyLoans(session.token, targetPage);
+
+      const tasks = [loansPromise];
       if (staff) {
-        const [sum, ana, off] = await Promise.all([
-          api.getSummary(session.token),
-          api.getAnalytics(session.token),
-          api.listOfficers(session.token),
-        ]);
-        setSummary(sum);
-        setAnalytics(ana);
-        setOfficers(off);
+        tasks.push(
+          api.getSummary(session.token).catch(() => null),
+          api.getAnalytics(session.token).catch(() => null),
+          api.listOfficers(session.token).catch(() => [])
+        );
         api.fetchGraphQlRiskSnapshot().then(setGqlSnapshot).catch(() => {});
       }
       if (session.role === 'ADMIN') {
-        const [allUsers, pending, tel] = await Promise.all([
-          api.listUsers(session.token),
+        tasks.push(
+          api.listUsers(session.token).catch(() => []),
           api.listPendingStaff(session.token).catch(() => []),
-          api.getTelemetry(session.token).catch(() => null),
-        ]);
-        setUsers(allUsers);
-        setPendingStaff(pending);
-        setTelemetry(tel);
+          api.getTelemetry(session.token).catch(() => null)
+        );
+      }
+
+      const results = await Promise.all(tasks);
+      const data = results[0];
+      setLoans(data.content || []);
+      setTotalPages(Math.max(1, data.totalPages || 1));
+
+      let idx = 1;
+      if (staff) {
+        if (results[idx]) setSummary(results[idx]);
+        if (results[idx + 1]) setAnalytics(results[idx + 1]);
+        if (results[idx + 2]) setOfficers(results[idx + 2]);
+        idx += 3;
+      }
+      if (session.role === 'ADMIN') {
+        if (results[idx]) setUsers(results[idx]);
+        if (results[idx + 1]) setPendingStaff(results[idx + 1]);
+        if (results[idx + 2]) setTelemetry(results[idx + 2]);
       }
     } catch (e) {
       if (e.message.includes('401') && session.refreshToken) {
@@ -580,9 +592,10 @@ export default function App() {
         auth.token,
         idempotencyKey
       );
+      setLoans((prev) => [created, ...prev]);
       setNotice(`Credit application #${created.id} submitted — Credit Index ${created.intelliScore}/100 (${created.riskGrade}).`);
-      await loadLoans();
       setActiveTab('loans');
+      loadLoans();
     } catch (err) {
       setError(err.message);
     } finally {

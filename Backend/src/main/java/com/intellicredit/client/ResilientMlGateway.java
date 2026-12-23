@@ -25,37 +25,53 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 public class ResilientMlGateway {
 
     private static final Logger log = LoggerFactory.getLogger(ResilientMlGateway.class);
-    private static final int MAX_ATTEMPTS = 2;
+    private static final int MAX_ATTEMPTS = 1;
+    private static final long CIRCUIT_COOLDOWN_MS = 45_000L;
 
     private final MlServiceClient client;
+    private final java.util.concurrent.atomic.AtomicLong circuitOpenUntilMs = new java.util.concurrent.atomic.AtomicLong(0L);
 
     public ResilientMlGateway(MlServiceClient client) {
         this.client = client;
     }
 
+    private boolean isCircuitOpen() {
+        return System.currentTimeMillis() < circuitOpenUntilMs.get();
+    }
+
+    private void tripCircuit() {
+        circuitOpenUntilMs.set(System.currentTimeMillis() + CIRCUIT_COOLDOWN_MS);
+    }
+
     public Map<String, Object> predictCreditIntelligence(Map<String, Object> payload) {
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            try {
-                Map<String, Object> response = client.predictPd(payload);
-                if (response != null && response.containsKey("mlProbabilityOfDefault")) {
-                    return response;
+        if (!isCircuitOpen()) {
+            for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                try {
+                    Map<String, Object> response = client.predictPd(payload);
+                    if (response != null && response.containsKey("mlProbabilityOfDefault")) {
+                        return response;
+                    }
+                } catch (Exception ex) {
+                    log.warn("Python MlService call failed (fast-fallback for 45s): {}", ex.getMessage());
+                    tripCircuit();
                 }
-            } catch (Exception ex) {
-                log.warn("Python MlService call attempt {}/{} failed: {}", attempt, MAX_ATTEMPTS, ex.getMessage());
             }
         }
         return computeJavaFallback(payload);
     }
 
     public Map<String, Object> runCreditCoach(Map<String, Object> payload) {
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            try {
-                Map<String, Object> response = client.creditCoach(payload);
-                if (response != null && response.containsKey("optimizedPdPct")) {
-                    return response;
+        if (!isCircuitOpen()) {
+            for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                try {
+                    Map<String, Object> response = client.creditCoach(payload);
+                    if (response != null && response.containsKey("optimizedPdPct")) {
+                        return response;
+                    }
+                } catch (Exception ex) {
+                    log.warn("Python CreditCoach call failed (fast-fallback for 45s): {}", ex.getMessage());
+                    tripCircuit();
                 }
-            } catch (Exception ex) {
-                log.warn("Python CreditCoach call attempt {}/{} failed: {}", attempt, MAX_ATTEMPTS, ex.getMessage());
             }
         }
         int score = (int) toDouble(payload.get("creditScore"), 700);
@@ -85,14 +101,17 @@ public class ResilientMlGateway {
     }
 
     public Map<String, Object> runUnderwriterDeepDive(Map<String, Object> payload) {
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            try {
-                Map<String, Object> response = client.underwriterDeepDive(payload);
-                if (response != null && response.containsKey("pricingBreakdown")) {
-                    return response;
+        if (!isCircuitOpen()) {
+            for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                try {
+                    Map<String, Object> response = client.underwriterDeepDive(payload);
+                    if (response != null && response.containsKey("pricingBreakdown")) {
+                        return response;
+                    }
+                } catch (Exception ex) {
+                    log.warn("Python UnderwriterDeepDive call failed (fast-fallback for 45s): {}", ex.getMessage());
+                    tripCircuit();
                 }
-            } catch (Exception ex) {
-                log.warn("Python UnderwriterDeepDive call attempt {}/{} failed: {}", attempt, MAX_ATTEMPTS, ex.getMessage());
             }
         }
         return computeJavaUnderwriterFallback(payload);
@@ -285,8 +304,8 @@ public class ResilientMlGateway {
         @Bean
         MlServiceClient mlServiceClient(@Value("${app.ml-service.url:http://ml-service:8000}") String baseUrl) {
             SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
-            rf.setConnectTimeout(Duration.ofSeconds(3));
-            rf.setReadTimeout(Duration.ofSeconds(6));
+            rf.setConnectTimeout(Duration.ofMillis(1200));
+            rf.setReadTimeout(Duration.ofMillis(2500));
             RestClient restClient = RestClient.builder()
                     .baseUrl(baseUrl)
                     .requestFactory(rf)
